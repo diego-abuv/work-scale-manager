@@ -37,20 +37,20 @@ API backend para gestão de escalas e jornadas de trabalho, com foco em:
 
 ## 3. Decisões arquiteturais
 
-| Área              | Decisão                                                  |
-| ----------------- | -------------------------------------------------------- |
-| Runtime           | Node.js v24                                              |
-| Framework         | NestJS (ESM — `"type": "module"`)                        |
-| Banco de dados    | PostgreSQL                                               |
-| ORM               | Prisma 7 (driver adapter `@prisma/adapter-pg` + `pg`)    |
-| Multi-tenant      | **Schema por tenant** (`tenant_<uuid>`)                  |
-| Acesso a dados    | Client Prisma por tenant (opção `schema` do adapter)     |
-| Autenticação      | JWT + RBAC (admin, rh, funcionário)                      |
-| Validação         | `class-validator` + `class-transformer`                  |
-| Documentação      | Swagger (`@nestjs/swagger`)                              |
-| Arquitetura       | Clean Architecture (domain / application / infra / presentation) |
-| Testes            | Vitest (TDD)                                             |
-| Frontend          | Fora do escopo (apenas API)                              |
+| Área           | Decisão                                                          |
+| -------------- | ---------------------------------------------------------------- |
+| Runtime        | Node.js v24                                                      |
+| Framework      | NestJS (ESM — `"type": "module"`)                                |
+| Banco de dados | PostgreSQL                                                       |
+| ORM            | Prisma 7 (driver adapter `@prisma/adapter-pg` + `pg`)            |
+| Multi-tenant   | **Schema por tenant** (`tenant_<uuid>`)                          |
+| Acesso a dados | Client Prisma por tenant (opção `schema` do adapter)             |
+| Autenticação   | JWT + RBAC (admin, rh, funcionário)                              |
+| Validação      | `class-validator` + `class-transformer`                          |
+| Documentação   | Swagger (`@nestjs/swagger`)                                      |
+| Arquitetura    | Clean Architecture (domain / application / infra / presentation) |
+| Testes         | Vitest (TDD)                                                     |
+| Frontend       | Fora do escopo (apenas API)                                      |
 
 ### 3.1 Multi-tenant: schema por UUID
 
@@ -71,8 +71,11 @@ O Prisma Client conecta-se a **um** schema por instância. Com o Prisma 7, a
 seleção de schema é feita pela opção `schema` do driver adapter:
 
 ```ts
-new PrismaPg({ connectionString: env.DATABASE_URL }, { schema: 'tenant_<uuid>' })
-new PrismaClient({ adapter })
+new PrismaPg(
+  { connectionString: env.DATABASE_URL },
+  { schema: 'tenant_<uuid>' },
+);
+new PrismaClient({ adapter });
 ```
 
 - Um `TenantPrismaService` resolve o client por tenant.
@@ -89,6 +92,10 @@ Request
   -> TenantPrismaService.getClient(tenantId) devolve o client do cache (ou cria)
   -> Queries rodam no schema correto
 ```
+
+> Status atual: `TenantContext` existe como primitiva e guarda `companyId`.
+> `TenantInterceptor` e `TenantPrismaService` ainda não foram implementados;
+> dependem da auth JWT/RBAC.
 
 #### Criação de nova empresa (provisionamento)
 
@@ -274,38 +281,51 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 3. `Dockerfile` multi-stage (corrigido para o Prisma 7).
 4. `.env.example` atualizado.
 5. `AGENTS.md`, `CLAUDE.md`, `docs/SCOPE.md`.
-6. `@nestjs/mau` removido (audit zerado).
+6. `@nestjs/mau` removido.
 
-### Fase 2 (Schema + Fundação multi-tenant)
+### Fase 2 (Schema + Fundação multi-tenant) — em andamento
 
-1. `@prisma/adapter-pg` + `pg`.
-2. `prisma/global/schema.prisma` + `prisma7.config.ts`.
-3. `prisma/tenant/schema.prisma` + `prisma7.tenant.config.ts`.
-4. Scripts npm de generate/migrate.
-5. `config/env.validation.ts`.
-6. `PrismaModule` / `PrismaService` (global).
-7. `TenantPrismaService` (cache LRU) + `TenantContext` + `TenantInterceptor`.
-8. Use case de provisionamento + runner de migrações (via `pg`).
-9. Primeiro teste TDD (provisionamento).
-10. Ajustes: Dockerfile (copiar migrações), `.oxlintrc.json` (ignorar
-    `src/generated/**`), `.env` (`TENANT_MIGRATION_SCHEMA`).
+1. ✅ `@prisma/adapter-pg` + `pg`.
+2. ✅ `prisma/global/schema.prisma` + `prisma7.config.ts`.
+3. ✅ `prisma/tenant/schema.prisma` + `prisma7.tenant.config.ts`
+   (schema criado, ainda sem modelos nem migrações).
+4. ✅ Scripts npm de generate/migrate.
+5. ⏳ `config/env.validation.ts`.
+6. ✅ `PrismaModule` / `PrismaService` (global).
+7. ⏳ `TenantContext` (AsyncLocalStorage) implementado; `TenantInterceptor` e
+   `TenantPrismaService` (cache LRU) pendentes — dependem de auth JWT.
+8. ⏳ Use case de provisionamento + runner de migrações (via `pg`).
+9. ⏳ Primeiro teste TDD (provisionamento).
+10. ✅ Ajustes: Dockerfile (gera os dois clients e copia migrações),
+    ESLint no lugar do oxlint, `TENANT_MIGRATION_SCHEMA` no `.env`, nginx
+    dev/prod e bootstrap de TLS.
+
+### Fase 2.1 (próxima) — Auth + runtime multi-tenant
+
+1. `config/env.validation.ts`.
+2. Auth JWT/RBAC + `User` dentro do tenant.
+3. `TenantInterceptor` populando `TenantContext`.
+4. `TenantPrismaService` com cache LRU e `$disconnect()`.
+5. Provisionamento + runner de migrações + teste TDD.
 
 ---
 
 ## 8. Ordem de execução (Fase 2)
 
 ```
-1.  Criar prisma/global/schema.prisma + prisma7.config.ts
-2.  Criar prisma/tenant/schema.prisma + prisma7.tenant.config.ts
-3.  Scripts npm + variável TENANT_MIGRATION_SCHEMA
-4.  docker compose up -d
-5.  npm run prisma:migrate:global     # cria public.companies
-6.  npm run prisma:migrate:tenant     # gera prisma/tenant/migrations
-7.  npm run prisma:generate
-8.  config/env.validation.ts
-9.  PrismaService + PrismaModule
-10. TenantPrismaService (LRU) + TenantContext + TenantInterceptor
-11. provision-company.use-case.ts + tenant-migrations.runner.ts
-12. Primeiro teste TDD (provisionamento)
-13. Ajustes Dockerfile/oxlint/env + docker build
+1.  ✅ prisma/global/schema.prisma + prisma7.config.ts
+2.  ✅ prisma/tenant/schema.prisma + prisma7.tenant.config.ts
+3.  ✅ Scripts npm + variável TENANT_MIGRATION_SCHEMA
+4.  ✅ docker compose up -d
+5.  ✅ npm run prisma:migrate:global     # cria public.companies
+6.  ⏳ npm run prisma:migrate:tenant     # modelos + prisma/tenant/migrations
+7.  ✅ npm run prisma:generate
+8.  ⏳ config/env.validation.ts
+9.  ✅ PrismaService + PrismaModule
+10. ⏳ Auth JWT/RBAC + User no tenant
+11. ⏳ TenantInterceptor + TenantContext (produtor)
+12. ⏳ TenantPrismaService (LRU)
+13. ⏳ provision-company.use-case.ts + tenant-migrations.runner.ts
+14. ⏳ Primeiro teste TDD (provisionamento)
+15. ✅ Ajustes Dockerfile/ESLint/env + nginx dev/prod + docker build
 ```

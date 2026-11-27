@@ -39,14 +39,15 @@ Internet (HTTPS :443)
 
 Abra **apenas** estas portas no security group / ufw / iptables / cloud firewall:
 
-| Porta | Protocolo | Uso | Origem permitida |
-|-------|-----------|-----|------------------|
-| **22** | TCP | SSH (admin) | Seu IP / CIDR da equipe |
-| **80** | TCP | HTTP (ACME challenge + redirect) | 0.0.0.0/0 (qualquer) |
-| **443** | TCP | HTTPS (tráfego da aplicação) | 0.0.0.0/0 (qualquer) |
-| **5432** | TCP | PostgreSQL | **NÃO ABRIR** — só rede Docker interna |
+| Porta    | Protocolo | Uso                              | Origem permitida                       |
+| -------- | --------- | -------------------------------- | -------------------------------------- |
+| **22**   | TCP       | SSH (admin)                      | Seu IP / CIDR da equipe                |
+| **80**   | TCP       | HTTP (ACME challenge + redirect) | 0.0.0.0/0 (qualquer)                   |
+| **443**  | TCP       | HTTPS (tráfego da aplicação)     | 0.0.0.0/0 (qualquer)                   |
+| **5432** | TCP       | PostgreSQL                       | **NÃO ABRIR** — só rede Docker interna |
 
 Exemplo com `ufw`:
+
 ```bash
 ufw allow 22/tcp
 ufw allow 80/tcp
@@ -237,13 +238,13 @@ A renovação usa o mesmo `renew-certs.sh` da seção 4.5.
 ```yaml
 app:
   ports:
-    - "127.0.0.1:3500:3500"  # só host local
+    - '127.0.0.1:3500:3500' # só host local
 nginx:
   volumes:
     - ./nginx/nginx.http.conf:/etc/nginx/nginx.conf:ro
     - ./certbot/www:/var/www/certbot:ro
 certbot:
-  profiles: [prod]  # não sobe em dev
+  profiles: [prod] # não sobe em dev
 ```
 
 - O dev usa `nginx/nginx.http.conf`: **HTTP puro na porta 80**, sem certificado.
@@ -255,7 +256,7 @@ certbot:
 ```yaml
 services:
   app:
-    ports: !reset []  # app só na rede Docker interna
+    ports: !reset [] # app só na rede Docker interna
   nginx:
     volumes: !override
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
@@ -273,6 +274,7 @@ services:
 remove a porta pública do app. Use só até o certificado ser emitido.
 
 **Uso:**
+
 ```bash
 # Dev
 docker compose up -d
@@ -319,15 +321,15 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 ## 9. Troubleshooting rápido
 
-| Sintoma | Causa provável | Ação |
-|---------|----------------|------|
-| `nginx` em restart com `cannot load certificate` | `nginx/certs/fullchain.pem`/`privkey.pem` ausentes | Use o bootstrap HTTP e emita o certificado antes de subir com `docker-compose.prod.yml` |
-| `https://localhost` falha em dev | Dev usa HTTP puro na porta 80 | Use `http://localhost`; HTTPS local exigiria certificado para `localhost` |
-| `certbot certonly` falha no challenge | Porta 80 bloqueada / nginx não servindo `/.well-known/` | Verifique firewall e se o nginx está no modo bootstrap: `curl http://IP/.well-known/acme-challenge/test` |
-| `docker compose exec certbot` falha | O certbot é one-off (não fica rodando) | Use `docker compose ... --profile prod run --rm certbot ...` |
-| Certificado expirou no navegador | Renovação não rodou / deploy-hook falhou | `systemctl status workscale-certbot-renew.timer`, veja logs do hook |
-| App não recebe IP real no logger | `TRUST_PROXY` não está `true` | Confirme env no container app: `docker compose exec app env | grep TRUST` |
-| Erro 502 no nginx | App não healthy / porta errada no upstream | `docker compose ps`, `docker compose logs app` |
+| Sintoma                                          | Causa provável                                          | Ação                                                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `nginx` em restart com `cannot load certificate` | `nginx/certs/fullchain.pem`/`privkey.pem` ausentes      | Use o bootstrap HTTP e emita o certificado antes de subir com `docker-compose.prod.yml`                  |
+| `https://localhost` falha em dev                 | Dev usa HTTP puro na porta 80                           | Use `http://localhost`; HTTPS local exigiria certificado para `localhost`                                |
+| `certbot certonly` falha no challenge            | Porta 80 bloqueada / nginx não servindo `/.well-known/` | Verifique firewall e se o nginx está no modo bootstrap: `curl http://IP/.well-known/acme-challenge/test` |
+| `docker compose exec certbot` falha              | O certbot é one-off (não fica rodando)                  | Use `docker compose ... --profile prod run --rm certbot ...`                                             |
+| Certificado expirou no navegador                 | Renovação não rodou / deploy-hook falhou                | `systemctl status workscale-certbot-renew.timer`, veja logs do hook                                      |
+| App não recebe IP real no logger                 | `TRUST_PROXY` não está `true`                           | Confirme env no container app: `docker compose exec app env                                              | grep TRUST` |
+| Erro 502 no nginx                                | App não healthy / porta errada no upstream              | `docker compose ps`, `docker compose logs app`                                                           |
 
 ---
 

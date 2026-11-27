@@ -17,7 +17,8 @@ comandos e arquitetura vive em `AGENTS.md` — leia-o como fonte principal.
 
 ```bash
 npm run start:dev     # dev
-npm run lint          # oxlint
+npm run lint          # eslint
+npm run type-check    # tsc --noEmit
 npm run test          # vitest
 npm run build         # build
 docker compose up -d  # Postgres local
@@ -30,4 +31,5 @@ docker compose up -d  # Postgres local
 - Toda entrada validada por DTO (`class-validator`).
 - Nunca usar `slug` como nome de schema; usar `tenant_<uuid>`.
 - Nunca commitar `.env`.
-- Rodar `npm run lint`, `npm run test` e `npm run build` antes de concluir.
+- Rodar `npm run lint`, `npm run type-check`, `npm run test` e `npm run build`
+  antes de concluir.

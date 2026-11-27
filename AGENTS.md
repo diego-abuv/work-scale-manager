@@ -13,7 +13,7 @@ API NestJS (ESM) para gestão de escalas/jornada de trabalho, multi-tenant
 
 - Node.js v24, TypeScript, ESM (`"type": "module"`)
 - NestJS 12 · Prisma 7 · PostgreSQL
-- JWT + RBAC · class-validator · Swagger · Vitest
+- JWT + RBAC (planejado) · class-validator · Swagger · Vitest
 
 ## Comandos
 
@@ -22,6 +22,7 @@ npm run start:dev     # dev com watch
 npm run build         # build de produção
 npm run start:prod    # roda dist/ (node dist/main)
 npm run lint          # eslint src/ test/
+npm run type-check    # tsc --noEmit
 npm run format        # prettier
 npm run test          # testes unitários (vitest)
 npm run test:watch
@@ -52,20 +53,23 @@ Clean Architecture. Cada módulo em `src/modules/<modulo>/` tem:
 Direção das dependências: `presentation -> application -> domain` e
 `infrastructure -> domain`. O `domain` não depende de nada externo.
 
-## Multi-tenant
+## Multi-tenant (estado atual)
 
 - Dois schemas Prisma: `prisma/global` (`public`, só `Company`) e
-  `prisma/tenant` (`tenant_<uuid>`: User, Employee, Department, WorkSchedule,
-  Shift, ShiftSwap). Configs: `prisma7.config.ts` e `prisma7.tenant.config.ts`.
-- Dados da empresa no schema `tenant_<uuid>` (UUID do `companies.id`).
+  `prisma/tenant` (`tenant_<uuid>`). Configs: `prisma7.config.ts` e
+  `prisma7.tenant.config.ts`.
+- `Company` é dado global; não aplicar `TenantContext` no módulo `companies`.
+- `TenantContext` (AsyncLocalStorage) já existe como primitiva, mas ainda não
+  tem produtor: falta auth JWT/RBAC e `TenantInterceptor`.
+- Ainda não existem `TenantPrismaService`, modelos/migrações do tenant,
+  provisionamento de empresa nem `User`.
+- Planejado: `TenantInterceptor` popula o contexto a partir do JWT;
+  `TenantPrismaService` devolve um client por tenant (`PrismaPg(..., { schema })`)
+  com cache LRU e `$disconnect()` ao evictar.
+- Provisionamento deverá aplicar os `prisma/tenant/migrations/**/migration.sql`
+  via conexão `pg` crua, com `search_path` no novo schema.
 - Nunca use `slug` como nome de schema.
 - Nome de schema sempre derivado de UUID validado (evita SQL injection).
-- `TenantInterceptor` popula o `TenantContext` (AsyncLocalStorage) a partir do JWT.
-- `TenantPrismaService` devolve um client por tenant (`PrismaPg(..., { schema })`)
-  com cache LRU; ao evictar, chama `$disconnect()`.
-- Provisionamento aplica os `prisma/tenant/migrations/**/migration.sql` via conexão
-  `pg` crua (múltiplos statements), com `search_path` no novo schema.
-- `User` vive dentro do tenant: um usuário pertence a uma única empresa.
 
 ## Prisma 7
 
@@ -86,5 +90,8 @@ Direção das dependências: `presentation -> application -> domain` e
 ## Verificação antes de concluir uma tarefa
 
 1. `npm run lint`
-2. `npm run test`
-3. `npm run build`
+2. `npm run type-check`
+3. `npx prettier --check "src/**/*.ts" "test/**/*.ts"`
+4. `npm run test`
+5. `npm run test:e2e`
+6. `npm run build`
