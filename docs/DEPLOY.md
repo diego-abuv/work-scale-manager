@@ -90,14 +90,21 @@ Esta aplicação suporta certificado **válido para IP público** (Let's Encrypt
 - Challenge **apenas HTTP-01** (porta 80) ou TLS-ALPN-01 (porta 443)
 - **NÃO** usa DNS challenge (não precisa de domínio)
 
-### 4.3 Primeiro deploy (staging test)
+### 4.3 Primeiro deploy — bootstrap HTTP
+
+Antes de existir certificado, o nginx **não consegue subir** com a configuração TLS
+(`nginx/nginx.conf` exige `fullchain.pem` e `privkey.pem`). Por isso o primeiro
+deploy usa o override `docker-compose.bootstrap.yml`, que sobe o nginx em HTTP
+puro e mantém o diretório do desafio ACME disponível.
 
 ```bash
-# 1. Suba o stack com profile prod (cria volumes certbot)
-docker compose --profile prod up -d
+# 1. Suba app/db/nginx em modo bootstrap (sem TLS)
+docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml \
+  up -d --build postgres app nginx
 
 # 2. Dry-run no staging (não salva cert, valida desafio)
-docker compose exec certbot certbot certonly \
+docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml \
+  --profile prod run --rm certbot certonly \
   --dry-run \
   --webroot --webroot-path /var/www/certbot \
   --ip-address <SEU_IP_PUBLICO> \
@@ -105,20 +112,35 @@ docker compose exec certbot certbot certonly \
   --server https://acme-staging-v02.api.letsencrypt.org/directory
 ```
 
-Se passar, o staging validou que o challenge HTTP-01 chega no nginx (`/.well-known/acme-challenge/`) e retorna o token.
+Se passar, o staging validou que o challenge HTTP-01 chega no nginx
+(`/.well-known/acme-challenge/`) e retorna o token.
 
 ### 4.4 Emissão do certificado de produção
 
 ```bash
-docker compose exec certbot certbot certonly \
+docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml \
+  --profile prod run --rm certbot certonly \
   --webroot --webroot-path /var/www/certbot \
   --ip-address <SEU_IP_PUBLICO> \
   --preferred-profile shortlived \
   --cert-name workscale-ip \
+  --deploy-hook /opt/workscale/deploy-hook.sh \
   --non-interactive --agree-tos --email <seu@email.com>
 ```
 
-O certificado é salvo em `/etc/letsencrypt/live/workscale-ip/` dentro do container certbot. O **deploy hook** (abaixo) copia para `nginx/certs/` e recarrega o nginx.
+O certificado é salvo em `/etc/letsencrypt/live/workscale-ip/` no container
+certbot. O deploy hook versionado em `nginx/deploy-hook.sh` copia
+`fullchain.pem` e `privkey.pem` para `nginx/certs/` (bind mount compartilhado
+com o nginx).
+
+Confirme que os arquivos existem antes de subir a produção:
+
+```bash
+ls -l nginx/certs/fullchain.pem nginx/certs/privkey.pem
+
+# Sobe o stack de produção com TLS
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
 
 ### 4.5 Renovação automática (OBRIGATÓRIA)
 
@@ -132,34 +154,27 @@ set -euo pipefail
 
 cd /opt/workscale  # onde está o docker-compose.yml
 
-# Renova se necessário (Certbot decide baseado em --preferred-profile shortlived)
-docker compose exec -T certbot certbot renew \
+# Certbot decide se é hora de renovar. O deploy hook copia os arquivos
+# para nginx/certs/ (volume compartilhado entre certbot e nginx).
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  --profile prod run --rm certbot renew \
   --webroot --webroot-path /var/www/certbot \
-  --deploy-hook "/opt/workscale/deploy-hook.sh"
+  --deploy-hook /opt/workscale/deploy-hook.sh
 
-# Se renovou, deploy-hook copia os arquivos e dá reload no nginx
+# Recarrega o nginx no host (o container certbot não tem acesso ao Docker)
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  exec -T nginx nginx -s reload
 ```
 
-**Deploy hook:** `/opt/workscale/deploy-hook.sh`
-
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-# Certbot passa estes envs: RENEWED_LINEAGE, RENEWED_DOMAINS
-if [[ -n "${RENEWED_LINEAGE:-}" ]]; then
-  cp "${RENEWED_LINEAGE}/fullchain.pem" /etc/nginx/certs/fullchain.pem
-  cp "${RENEWED_LINEAGE}/privkey.pem" /etc/nginx/certs/privkey.pem
-  # Reload nginx sem derrubar conexões
-  docker compose exec -T nginx nginx -s reload
-  echo "[$(date)] Certificado renovado e nginx reload"
-fi
-```
+O deploy hook usado é o arquivo versionado `nginx/deploy-hook.sh`, montado no
+container certbot em `/opt/workscale/deploy-hook.sh`. Ele apenas copia os
+certificados para `/etc/nginx/certs` (bind mount de `nginx/certs`); o reload é
+feito pelo script acima, no host.
 
 **Permissões + timer systemd:**
 
 ```bash
-chmod +x /opt/workscale/renew-certs.sh /opt/workscale/deploy-hook.sh
+chmod +x /opt/workscale/renew-certs.sh
 
 # systemd timer (roda a cada 12h)
 cat > /etc/systemd/system/workscale-certbot-renew.service <<'EOF'
@@ -197,17 +212,21 @@ systemctl enable --now workscale-certbot-renew.timer
 
 ## 5. TLS — Let's Encrypt por domínio (com DNS)
 
-Se você tiver um domínio apontando para o IP, o fluxo é idêntico, **sem** `--ip-address` e **sem** `--preferred-profile shortlived` (certificado padrão de 90 dias, renovação a cada 60 dias):
+Se você tiver um domínio apontando para o IP, o fluxo é idêntico, **sem** `--ip-address` e **sem** `--preferred-profile shortlived` (certificado padrão de 90 dias, renovação a cada 60 dias). Use o bootstrap HTTP para o primeiro certificado:
 
 ```bash
-docker compose exec certbot certbot certonly \
+docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml \
+  --profile prod run --rm certbot certonly \
   --webroot --webroot-path /var/www/certbot \
   -d api.seudominio.com \
   --cert-name workscale-domain \
+  --deploy-hook /opt/workscale/deploy-hook.sh \
   --non-interactive --agree-tos --email <seu@email.com>
+
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-Renovação padrão do Certbot já cobre (timer `certbot.timer` já vem na imagem).
+A renovação usa o mesmo `renew-certs.sh` da seção 4.5.
 
 ---
 
@@ -220,48 +239,64 @@ app:
   ports:
     - "127.0.0.1:3500:3500"  # só host local
 nginx:
-  ports:
-    - "80:80"
-    - "443:443"
+  volumes:
+    - ./nginx/nginx.http.conf:/etc/nginx/nginx.conf:ro
+    - ./certbot/www:/var/www/certbot:ro
 certbot:
   profiles: [prod]  # não sobe em dev
 ```
 
-### Produção (arquivo base recomendado: `docker-compose.prod.yml`)
+- O dev usa `nginx/nginx.http.conf`: **HTTP puro na porta 80**, sem certificado.
+- Não existe HTTPS local por padrão; `https://localhost` só funciona com um
+  certificado válido para `localhost` (não use o certificado de produção por IP).
+
+### Produção (`docker-compose.prod.yml`)
 
 ```yaml
 services:
   app:
-    # SEM ports: - "127.0.0.1:3500:3500"
-    # app fica só na rede Docker interna
+    ports: !reset []  # app só na rede Docker interna
   nginx:
-    ports:
-      - "80:80"
-      - "443:443"
-  certbot:
-    # profile: prod (já sobe)
+    volumes: !override
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - ./certbot/www:/var/www/certbot:ro
 ```
+
+- O override troca o nginx para `nginx/nginx.conf` (TLS 443) e remove a porta
+  publicada do app.
+- `nginx/certs/fullchain.pem` e `privkey.pem` precisam existir antes de subir.
+
+### Bootstrap (primeiro certificado)
+
+`docker-compose.bootstrap.yml` mantém o nginx em HTTP (para o desafio ACME) e
+remove a porta pública do app. Use só até o certificado ser emitido.
 
 **Uso:**
 ```bash
 # Dev
 docker compose up -d
 
-# Produção
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-```
+# Bootstrap (antes do primeiro certificado)
+docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml \
+  up -d --build postgres app nginx
 
-> O arquivo `docker-compose.prod.yml` é um override que **remove** a porta do app e força o profile `prod` no certbot.
+# Produção (depois do certificado)
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
 
 ---
 
 ## 7. Docker Compose & Health Check
 
-- **Health Check** no `docker-compose.yml` agora valida `/health` via proxy, não `/companies`.
+- **Health Check** no `docker-compose.yml` valida `/health` via proxy, não `/companies`.
 - **Nginx** responde `/health` via proxy para o app, não diretamente.
-- **Teste local:** `curl http://localhost/companies` (404 quando sem empresa) vs `curl https://localhost/health` (200, JSON do app).
-- **Monitoramento:** o healthcheck do Docker usa o endpoint `/health` (via proxy), que reflete o estado real do app.
-- **Nota:** `/companies` continua disponível via HTTP (200) e HTTPS (201/400/404), mas não é usado como healthcheck.
+- **Teste local (dev, HTTP):** `curl http://localhost/health` (200, JSON do app) e
+  `curl http://localhost/companies` (200).
+- **Teste em produção (TLS):** `curl https://<IP_OU_DOMINIO>/health`.
+- **Monitoramento:** o healthcheck do Docker usa o endpoint `/health` (via proxy),
+  que reflete o estado real do app.
+- **Nota:** `/companies` continua disponível via proxy, mas não é usado como healthcheck.
 
 ---
 
@@ -269,10 +304,12 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 
 - [ ] VPS com IP público e portas 80/443/22 abertas
 - [ ] `.env` com segredos fortes (`JWT_SECRET`, `DATABASE_URL`)
-- [ ] `docker compose --profile prod up -d` sobe nginx + app + db + certbot
+- [ ] Bootstrap HTTP sobe: `docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml up -d --build postgres app nginx`
 - [ ] Dry-run staging passa (`--dry-run --server ...staging...`)
 - [ ] Certificado de produção emitido (`certbot certonly ...`)
-- [ ] `deploy-hook.sh` copia certs e faz `nginx -s reload`
+- [ ] `nginx/certs/fullchain.pem` e `nginx/certs/privkey.pem` existem
+- [ ] Stack de produção sobe: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`
+- [ ] `deploy-hook.sh` copia certs para `nginx/certs/`; reload do nginx é feito pelo script de renovação
 - [ ] Timer systemd `workscale-certbot-renew.timer` ativo e testado
 - [ ] Logs do app mostram IPs reais via `X-Forwarded-For` (logger)
 - [ ] Health checks: `GET /health` (nginx proxy → app) e app healthy
@@ -284,7 +321,10 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 
 | Sintoma | Causa provável | Ação |
 |---------|----------------|------|
-| `certbot certonly` falha no challenge | Porta 80 bloqueada / nginx não servindo `/.well-known/` | Verifique firewall, `curl http://IP/.well-known/acme-challenge/test` |
+| `nginx` em restart com `cannot load certificate` | `nginx/certs/fullchain.pem`/`privkey.pem` ausentes | Use o bootstrap HTTP e emita o certificado antes de subir com `docker-compose.prod.yml` |
+| `https://localhost` falha em dev | Dev usa HTTP puro na porta 80 | Use `http://localhost`; HTTPS local exigiria certificado para `localhost` |
+| `certbot certonly` falha no challenge | Porta 80 bloqueada / nginx não servindo `/.well-known/` | Verifique firewall e se o nginx está no modo bootstrap: `curl http://IP/.well-known/acme-challenge/test` |
+| `docker compose exec certbot` falha | O certbot é one-off (não fica rodando) | Use `docker compose ... --profile prod run --rm certbot ...` |
 | Certificado expirou no navegador | Renovação não rodou / deploy-hook falhou | `systemctl status workscale-certbot-renew.timer`, veja logs do hook |
 | App não recebe IP real no logger | `TRUST_PROXY` não está `true` | Confirme env no container app: `docker compose exec app env | grep TRUST` |
 | Erro 502 no nginx | App não healthy / porta errada no upstream | `docker compose ps`, `docker compose logs app` |
