@@ -7,7 +7,6 @@ import {
 import { Observable, tap } from 'rxjs';
 import { Request, Response } from 'express';
 import { LoggerService } from './logger.service.js';
-// import { TenantContext } from "../tenant/tenant.context.js";
 
 type HttpError = {
   status?: number;
@@ -24,7 +23,6 @@ export class LogInterceptor implements NestInterceptor {
     const { method, url } = req;
     const start = Date.now();
     const ip = req.ip ?? req.socket?.remoteAddress ?? 'unknown';
-    // const tenant = TenantContext.store?.companyId ?? 'n/a';
     const prefix = `[${ip}]`;
 
     return next.handle().pipe(

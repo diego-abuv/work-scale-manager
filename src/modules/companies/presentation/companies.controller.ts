@@ -18,7 +18,6 @@ import { CompanyResponseDto } from './dtos/company.response.dto.js';
 import { CreateCompanyRequestDto } from './dtos/create-company.request.dto.js';
 import { UpdateCompanyRequestDto } from './dtos/update-company.request.dto.js';
 import { mapCompanyError } from './company-error.mapper.js';
-// import { LoggerService } from '../../../shared/logger/logger.service.js';
 import { LogInterceptor } from '../../../shared/logger/logger.interceptor.js';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 
@@ -26,10 +25,7 @@ import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 @UseInterceptors(LogInterceptor)
 @Controller('companies')
 export class CompaniesController {
-  constructor(
-    private readonly service: CompanyService,
-    // private readonly logger: LoggerService,
-  ) {}
+  constructor(private readonly service: CompanyService) {}
 
   @Post()
   @ApiOperation({ summary: 'Criar empresa' })
