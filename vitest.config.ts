@@ -8,5 +8,25 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    sequence: { hooks: 'list', concurrent: false },
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json', 'html'],
+      thresholds: {
+        statements: 90,
+        branches: 85,
+        functions: 90,
+        lines: 90,
+      },
+      exclude: [
+        'src/main.ts',
+        'src/app.module.ts',
+        'src/**/*.module.ts',
+        'src/**/*.dto.ts',
+        'src/**/*.entity.ts',
+        'src/generated/**',
+        'test/**',
+      ],
+    },
   },
 });

@@ -6,5 +6,6 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    sequence: { hooks: 'list', concurrent: false },
   },
 });
