@@ -267,6 +267,12 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
   - Validação/sanitização de toda entrada.
   - Nome de schema sempre derivado de UUID validado.
   - Segredos nunca commitados (`.env` no `.gitignore`).
+- **Cobertura de testes:**
+  - Thresholds mínimos: statements 90%, branches 85%, functions 90%, lines 90%.
+  - Configurado em `vitest.config.ts`; exclusões: `src/main.ts`, `src/app.module.ts`, `src/**/*.module.ts`, `src/**/*.dto.ts`, `src/**/*.entity.ts`, `src/generated/**`, `test/**`.
+  - Cobertura alvo: camadas `domain`, `application` e `shared`.
+  - e2e testa contratos HTTP; não compõe cobertura de código.
+  - `npm run test:cov` obrigatório antes de push.
 
 ---
 
@@ -292,11 +298,13 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 4. ✅ Scripts npm de generate/migrate.
 5. ⏳ `config/env.validation.ts`.
 6. ✅ `PrismaModule` / `PrismaService` (global).
-7. ⏳ `TenantContext` (AsyncLocalStorage) implementado; `TenantInterceptor` e
-   `TenantPrismaService` (cache LRU) pendentes — dependem de auth JWT.
-8. ⏳ Use case de provisionamento + runner de migrações (via `pg`).
-9. ⏳ Primeiro teste TDD (provisionamento).
-10. ✅ Ajustes: Dockerfile (gera os dois clients e copia migrações),
+7. ✅ `TenantContext` (AsyncLocalStorage) implementado + testes unitários (4);
+   `TenantInterceptor` e `TenantPrismaService` (cache LRU) pendentes — dependem de auth JWT.
+8. ✅ Testes expandidos (unit + e2e) para Companies: create/findAll/findById/findBySlug/update/delete, validação, conflitos, 404/400/409.
+9. ✅ Thresholds de cobertura configurados (90/85/90/90).
+10. ⏳ Use case de provisionamento + runner de migrações (via `pg`).
+11. ⏳ Primeiro teste TDD (provisionamento).
+12. ✅ Ajustes: Dockerfile (gera os dois clients e copia migrações),
     ESLint no lugar do oxlint, `TENANT_MIGRATION_SCHEMA` no `.env`, nginx
     dev/prod e bootstrap de TLS.
 

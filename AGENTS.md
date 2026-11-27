@@ -94,4 +94,18 @@ Direção das dependências: `presentation -> application -> domain` e
 3. `npx prettier --check "src/**/*.ts" "test/**/*.ts"`
 4. `npm run test`
 5. `npm run test:e2e`
-6. `npm run build`
+6. `npm run test:cov` (thresholds: statements 90%, branches 85%, functions 90%, lines 90%)
+7. `npm run build`
+
+## Política de cobertura de testes
+
+- **Thresholds mínimos** (configurados em `vitest.config.ts`):
+  - Statements: 90%
+  - Branches: 85%
+  - Functions: 90%
+  - Lines: 90%
+- **Exclusões**: `src/main.ts`, `src/app.module.ts`, `src/**/*.module.ts`, `src/**/*.dto.ts`, `src/**/*.entity.ts`, `src/generated/**`, `test/**`.
+- **Cobertura alvo**: camadas `domain`, `application` e `shared` (regras de negócio).
+- **e2e**: testa contratos HTTP; não compõe cobertura de código.
+- **TDD**: teste unitário antes da implementação; e2e após estabilizar a rota.
+- **`npm run test:cov`** deve passar no CI local antes de push.
