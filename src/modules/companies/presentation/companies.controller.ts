@@ -7,7 +7,6 @@ import {
   Param,
   Patch,
   Post,
-  Put,
   UsePipes,
   ValidationPipe,
   UseInterceptors,
@@ -103,27 +102,6 @@ export class CompaniesController {
   async delete(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     try {
       await this.service.delete(id);
-    } catch (error) {
-      mapCompanyError(error);
-    }
-  }
-
-  @Put(':id')
-  @ApiOperation({ summary: 'Substituir empresa' })
-  @ApiResponse({ status: 200, description: 'Substituida' })
-  @ApiResponse({ status: 400, description: 'Payload invalido' })
-  @ApiResponse({ status: 404, description: 'Nao encontrada' })
-  @UsePipes(new ValidationPipe({ transform: true }))
-  async replace(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: CreateCompanyRequestDto,
-  ): Promise<CompanyResponseDto> {
-    try {
-      const company = await this.service.update(id, {
-        name: dto.name,
-        slug: dto.slug,
-      });
-      return CompanyResponseDto.from(company);
     } catch (error) {
       mapCompanyError(error);
     }

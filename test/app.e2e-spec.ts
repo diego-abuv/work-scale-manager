@@ -71,4 +71,12 @@ describe('Companies (e2e)', () => {
       .send({ name: '', slug: '' })
       .expect(400);
   });
+
+  it('PUT /companies/:id retorna 404 por nao existir', () => {
+    const httpServer = app.getHttpServer() as unknown as Server;
+    return request(httpServer)
+      .put('/companies/c03843c5-1913-429f-9c46-574ecf64737f')
+      .send({ name: 'ACME', slug: 'acme' })
+      .expect(404);
+  });
 });
