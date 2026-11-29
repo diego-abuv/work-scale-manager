@@ -43,7 +43,7 @@ API backend para gestão de escalas e jornadas de trabalho, com foco em:
 | Framework      | NestJS (ESM — `"type": "module"`)                                |
 | Banco de dados | PostgreSQL                                                       |
 | ORM            | Prisma 7 (driver adapter `@prisma/adapter-pg` + `pg`)            |
-| Multi-tenant   | **Schema por tenant** (`tenant_<uuid>`)                          |
+| Multi-tenant   | **Schema por tenant** (`tenant_` + UUID sem hífens)              |
 | Acesso a dados | Client Prisma por tenant (opção `schema` do adapter)             |
 | Autenticação   | JWT + RBAC (admin, rh, funcionário)                              |
 | Validação      | `class-validator` + `class-transformer`                          |
@@ -54,14 +54,19 @@ API backend para gestão de escalas e jornadas de trabalho, com foco em:
 
 ### 3.1 Multi-tenant: schema por UUID
 
-- O schema `public` (global) guarda `companies` com `id` (UUID), `name`, `slug`.
-- Cada empresa tem seu próprio schema **`tenant_<uuid>`** (não usa slug).
+- O schema `public` (global) guarda `companies` com `id` (UUID), `name`, `slug`,
+  `status` e `provisionedAt`.
+- Cada empresa tem seu próprio schema **`tenant_<uuid_sem_hifens>`**, por exemplo
+  `tenant_c03843c51913429f9c46574ecf64737f` (39 caracteres).
+- O UUID é validado de forma estrita e normalizado (lowercase, sem hífens) por uma
+  única função (`TenantSchema`); nenhuma string arbitrária vira nome de schema.
 - Consistência e segurança não dependem de `slug` como identificador de schema.
 - Motivos para UUID em vez de slug:
   1. **Segurança:** o nome do schema é derivado de um UUID validado, eliminando
      risco de SQL injection; slug exigiria sanitização rigorosa.
   2. **Imune a rename** de empresa.
-  3. **Sem limite** de 63 caracteres do Postgres.
+  3. **Sem quoting obrigatório:** sem hífens, o identificador é válido em SQL cru
+     (`tenant_...`) e permanece abaixo do limite de 63 caracteres do Postgres.
   4. Legibilidade fica na tabela `public.companies` (`name` + `slug`).
 - `slug` existe apenas para futuras URLs amigáveis, **nunca** como nome de schema.
 
@@ -73,14 +78,14 @@ seleção de schema é feita pela opção `schema` do driver adapter:
 ```ts
 new PrismaPg(
   { connectionString: env.DATABASE_URL },
-  { schema: 'tenant_<uuid>' },
+  { schema: 'tenant_<uuid_sem_hifens>' },
 );
 new PrismaClient({ adapter });
 ```
 
 - Um `TenantPrismaService` resolve o client por tenant.
-- Clients ficam em um **cache LRU** (chave = `tenant_<uuid>`); ao evictar, chama
-  `$disconnect()` para liberar o pool.
+- Clients ficam em um **cache LRU** (chave = `tenant_<uuid_sem_hifens>`); ao
+  evictar, chama `$disconnect()` para liberar o pool.
 - Chave sempre derivada de UUID validado, nunca de string crua.
 
 #### Fluxo de resolução de tenant
@@ -88,27 +93,57 @@ new PrismaClient({ adapter });
 ```
 Request
   -> TenantInterceptor (extrai companyId do JWT)
-  -> TenantContext (AsyncLocalStorage) grava tenant_<uuid>
-  -> TenantPrismaService.getClient(tenantId) devolve o client do cache (ou cria)
+  -> TenantContext (AsyncLocalStorage) grava companyId
+  -> TenantPrismaService deriva tenant_<uuid_sem_hifens> e resolve o client do cache
   -> Queries rodam no schema correto
 ```
 
 > Status atual: `TenantContext` existe como primitiva e guarda `companyId`.
-> `TenantInterceptor` e `TenantPrismaService` ainda não foram implementados;
-> dependem da auth JWT/RBAC.
+> O nome do schema é derivado no `TenantPrismaService`; `TenantInterceptor` e
+> `TenantPrismaService` ainda não foram implementados e dependem da auth JWT/RBAC.
 
 #### Criação de nova empresa (provisionamento)
 
-1. Insere em `public.companies` (client global) e obtém o `id` (UUID).
-2. Cria o schema: `CREATE SCHEMA tenant_<uuid>`.
-3. Aplica as migrações do tenant no novo schema.
+O provisionamento é uma operação da aplicação, executada de forma síncrona no
+MVP, com rastreabilidade na própria empresa:
 
-As migrações são aplicadas **executando os arquivos SQL** de
-`prisma/tenant/migrations/**/migration.sql` em ordem, com `search_path`
-apontando para `tenant_<uuid>`. Usa-se uma conexão `pg` crua (não o Prisma),
-pois cada `migration.sql` contém múltiplos statements.
+1. Valida a entrada e cria `public.companies` com `status = PENDING`.
+2. Deriva o schema via `TenantSchema.fromCompanyId(uuid)`.
+3. Adquire lock consultivo por schema
+   (`pg_advisory_xact_lock(hashtextextended(schema, 0))`).
+4. Abre uma conexão `pg` dedicada e inicia uma transação.
+5. Executa `CREATE SCHEMA tenant_<uuid_sem_hifens>`.
+6. Executa `SET LOCAL search_path TO tenant_<uuid_sem_hifens>, pg_catalog`.
+7. Lê `prisma/tenant/migrations/**/migration.sql` em ordem lexicográfica.
+8. Consulta o ledger `_tenant_migrations` no schema do tenant e aplica somente
+   as migrações pendentes; valida o checksum das já aplicadas.
+9. Executa cada arquivo e registra nome, checksum e data no ledger.
+10. `COMMIT`, marca `status = ACTIVE` e grava `provisionedAt`.
+11. Em falha: `ROLLBACK`, marca `status = FAILED`, registra o erro e permite
+    retry administrativo.
+
+**Atomicidade e rollback:** o PostgreSQL permite DDL transacional. O schema
+inteiro (criação + migrations de um tenant novo) roda em **uma única transação**;
+falha não deixa schema parcial. Migrations que não podem rodar em transação
+(`CREATE INDEX CONCURRENTLY`, `VACUUM`, `CREATE DATABASE`, `BEGIN`/`COMMIT`
+explícitos) são proibidas e o runner deve falhar antes de executar.
+
+**Ledger:** `_tenant_migrations` guarda `migration_name`, `checksum` (SHA-256),
+`applied_at` e `execution_ms`. O mesmo runner provisiona tenants novos e aplica
+migrations pendentes em tenants existentes. Checksum divergente aborta a
+operação. `prisma migrate dev --create-only` é usado apenas para gerar os
+arquivos SQL; a aplicação em produção é feita pelo runner.
+
+**Retry:** empresa `PENDING` com schema já criado e ledger consistente pode ser
+marcada `ACTIVE`; ledger ausente/inconsistente falha com diagnóstico. Empresa
+`FAILED` pode ser reprovisionada ou removida por um fluxo administrativo.
+
+**Ordem obrigatória:** só implementar o runner depois que existir a primeira
+migration real do tenant. Provisionar contra `prisma/tenant/migrations` vazio
+criaria um schema vazio e daria falsa sensação de sucesso.
 
 No MVP (1 tenant) a infra completa já existe; escalar é apenas criar novos schemas.
+Remover um tenant (drop do schema) é irreversível e fica fora do MVP.
 
 ### 3.2 Prisma: dois schemas
 
@@ -120,15 +155,17 @@ prisma/
 │   ├── schema.prisma        # Company (schema public)
 │   └── migrations/
 └── tenant/
-    ├── schema.prisma        # User, Department, Employee, WorkSchedule, Shift, ShiftSwap
+    ├── schema.prisma        # (planejado) User, Department, Employee, WorkSchedule, Shift, ShiftSwap
     └── migrations/
 prisma7.config.ts            # config GLOBAL
 prisma7.tenant.config.ts     # config TENANT (usado só p/ gerar migrações em dev)
 ```
 
 - Config global: `datasource.url = DATABASE_URL` (schema `public`).
-- Config tenant: `datasource.url = ${DATABASE_URL}?schema=${TENANT_MIGRATION_SCHEMA}`
-  (usado apenas para gerar as migrações; em produção o provisionamento aplica os SQL).
+- Config tenant: `datasource.url` montada com `new URL(DATABASE_URL)` +
+  `searchParams.set('schema', TENANT_MIGRATION_SCHEMA)` (nunca concatenar `?schema=`
+  diretamente). Usada apenas para gerar as migrações; em produção o
+  provisionamento aplica os SQL.
 - Clients gerados em `src/generated/prisma-global` e `src/generated/prisma-tenant`
   (diretório `generated/` está no `.gitignore`; as migrações são versionadas).
 
@@ -173,14 +210,49 @@ Cada módulo:
 
 ```
 modules/<modulo>/
-├── domain/          # entidades, value objects, interfaces de repositório
-├── application/     # use cases (regra de negócio)
-├── infrastructure/  # implementações (repositórios Prisma)
-└── presentation/    # controllers, DTOs
+├── domain/                  # entidades, value objects, erros, portas de repositório
+├── application/
+│   ├── use-cases/           # uma operação de negócio por arquivo
+│   ├── commands/            # entrada da aplicação, sem decorators de HTTP
+│   └── dtos/                # apenas se necessário; não duplicar DTO HTTP
+├── infrastructure/
+│   ├── mappers/             # Prisma <-> domínio
+│   └── repositories/        # implementações Prisma/pg
+└── presentation/
+    ├── controllers/         # contrato HTTP
+    ├── dtos/                # class-validator + Swagger
+    └── mappers/             # domínio -> resposta, erro -> exceção HTTP
 ```
 
 Regra de dependência: `presentation -> application -> domain` e
-`infrastructure -> domain`. O `domain` não depende de nada.
+`infrastructure -> domain`. O `domain` não depende de framework, Prisma ou HTTP.
+
+### 3.4 Convenções de camadas
+
+| Conceito                    | Quando usar                                                                 | Pode conter                                                              |
+| --------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **UseCase**                 | Operação de negócio, principalmente escrita, transação ou orquestração      | Um método público `execute`, regras de aplicação, chamadas a portas      |
+| **Application Service**     | Apenas fachada coesa de leitura/CRUD sem regra própria                      | Delegação simples; nunca invariantes de domínio                          |
+| **Domain Service**          | Regra que envolve mais de uma entidade/agregado                             | Regra pura, sem I/O e sem framework                                      |
+| **Infrastructure Service**  | Adaptador técnico                                                           | Prisma, `pg`, cache, JWT, bcrypt                                         |
+| **Presentation**            | Contrato HTTP                                                               | Validação de entrada, status code, serialização e mapeamento de erro     |
+
+- **Regras de domínio:** invariantes e normalização ficam na entidade/value
+  object (ex.: nome obrigatório, slug `kebab-case`). Não dependem de DTO.
+- **Regras de aplicação:** existência, autorização, transações, unicidade
+  orquestrada e provisionamento ficam nos use cases.
+- **Regras de infraestrutura:** constraints do banco e tradução de erros do
+  Prisma (`P2002`, `P2025`) ficam no repositório.
+- **Regras de apresentação:** formato do payload, validação de borda, status
+  HTTP e formato de resposta ficam em `presentation`.
+- **Mappers:** Prisma <-> domínio em `infrastructure/mappers`; domínio -> DTO de
+  resposta e erro de domínio -> exceção HTTP em `presentation/mappers`. O domínio
+  e a aplicação nunca importam tipos gerados pelo Prisma.
+- **DTOs:** não duplicar o mesmo DTO em `application` e `presentation`. O DTO de
+  apresentação valida a borda e é convertido em command da aplicação.
+- **`companies`:** usar `CreateCompanyUseCase`, `UpdateCompanyUseCase`,
+  `DeleteCompanyUseCase` e use cases de leitura; não manter `CompanyService`
+  como fonte paralela de regra.
 
 ---
 
@@ -203,9 +275,11 @@ Regra de dependência: `presentation -> application -> domain` e
 
 **Global (`public`):**
 
-- `Company` — `id` (uuid), `name`, `slug` (unique), `createdAt`, `updatedAt`.
+- `Company` — `id` (uuid), `name`, `slug` (unique), `status`
+  (`PENDING`/`ACTIVE`/`FAILED`), `provisionedAt?`, `createdAt`, `updatedAt`.
+  `status` existe para rastrear provisionamento e permitir retry seguro.
 
-**Por tenant (`tenant_<uuid>`):**
+**Por tenant (`tenant_` + UUID sem hífens):**
 
 - `User` — `email` (unique), `passwordHash`, `role` (ADMIN/HR/EMPLOYEE),
   `employeeId?` (relação 1:1 opcional com Employee). Credenciais ficam dentro do
@@ -253,6 +327,10 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 - `DATABASE_URL` — conexão do Postgres.
 - `TENANT_MIGRATION_SCHEMA` — schema alvo ao gerar migrações de tenant em dev
   (ex.: `tenant_dev`).
+- `TEST_DATABASE_URL` — banco isolado de E2E (`workscale_test`) no mesmo
+  container Postgres local. O setup valida que o nome termina em `_test` e
+  recusa usar o banco de desenvolvimento. `.env.test` é local/gitignored;
+  `.env.test.example` é versionado.
 
 ---
 
@@ -269,10 +347,27 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
   - Segredos nunca commitados (`.env` no `.gitignore`).
 - **Cobertura de testes:**
   - Thresholds mínimos: statements 90%, branches 85%, functions 90%, lines 90%.
-  - Configurado em `vitest.config.ts`; exclusões: `src/main.ts`, `src/app.module.ts`, `src/**/*.module.ts`, `src/**/*.dto.ts`, `src/**/*.entity.ts`, `src/generated/**`, `test/**`.
-  - Cobertura alvo: camadas `domain`, `application` e `shared`.
-  - e2e testa contratos HTTP; não compõe cobertura de código.
-  - `npm run test:cov` obrigatório antes de push.
+  - `coverage.include` explícito em `vitest.config.ts` para `domain`,
+    `application`, `infrastructure`, `shared` e `infra/prisma`. Sem `include`, o
+    Vitest mede apenas arquivos importados e produz falso positivo.
+  - `**/*.entity.ts` **não é excluído**: entidades com regras são testadas
+    unitariamente. Exclusões: entrypoints/wiring (`main.ts`, `app.module.ts`,
+    `**/*.module.ts`), DTOs, `src/generated/**` e `test/**`.
+  - Controllers e DTOs de apresentação são cobertos por E2E de contrato; mappers
+    de apresentação são testados unitariamente.
+  - `npm run test:cov` é obrigatório antes de push.
+
+- **Estratégia de testes:**
+  - **Unitários (sem banco):** entidades, use cases, mappers, repositórios com
+    Prisma mockado, `TenantContext`, `TenantPrismaService`.
+  - **E2E (PostgreSQL real):** usa `workscale_test` no mesmo container local,
+    criado por `globalSetup`, migrado com `prisma migrate deploy` e limpo entre
+    testes. Nunca usa mock de `PrismaService`; valida SQL, constraints, `P2002`,
+    `P2025`, `uuid`, timestamps e contratos HTTP.
+  - Testes E2E rodam em série (`fileParallelism: false`) e o setup recusa rodar
+    contra banco cujo nome não termine em `_test`.
+  - Não usar `prisma migrate reset` no E2E.
+  - Testcontainers fica como evolução futura caso o CI exija isolamento maior.
 
 ---
 
@@ -294,46 +389,50 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 1. ✅ `@prisma/adapter-pg` + `pg`.
 2. ✅ `prisma/global/schema.prisma` + `prisma7.config.ts`.
 3. ✅ `prisma/tenant/schema.prisma` + `prisma7.tenant.config.ts`
-   (schema criado, ainda sem modelos nem migrações).
+   (schema criado; **ainda sem modelos nem migrações**).
 4. ✅ Scripts npm de generate/migrate.
 5. ⏳ `config/env.validation.ts`.
 6. ✅ `PrismaModule` / `PrismaService` (global).
-7. ✅ `TenantContext` (AsyncLocalStorage) implementado + testes unitários (4);
-   `TenantInterceptor` e `TenantPrismaService` (cache LRU) pendentes — dependem de auth JWT.
-8. ✅ Testes expandidos (unit + e2e) para Companies: create/findAll/findById/findBySlug/update/delete, validação, conflitos, 404/400/409.
-9. ✅ Thresholds de cobertura configurados (90/85/90/90).
-10. ⏳ Use case de provisionamento + runner de migrações (via `pg`).
-11. ⏳ Primeiro teste TDD (provisionamento).
-12. ✅ Ajustes: Dockerfile (gera os dois clients e copia migrações),
+7. ✅ `TenantContext` (AsyncLocalStorage) implementado + testes unitários (4).
+8. ✅ Testes de Companies para create/findAll/findById/findBySlug/update/delete,
+   validação, conflitos, 404/400/409 (E2E com banco real a partir do P0).
+9. ✅ Thresholds de cobertura configurados (90/85/90/90) e `coverage.include`
+   explícito; cobertura real ainda abaixo do threshold até o P1.
+10. ⏳ Modelos + primeira migration do schema tenant.
+11. ⏳ Use case de provisionamento + runner de migrações (via `pg`), com ledger,
+    transação, lock e status da empresa.
+12. ⏳ Primeiro teste TDD do provisionamento.
+13. ✅ Ajustes: Dockerfile (gera os dois clients e copia migrações),
     ESLint no lugar do oxlint, `TENANT_MIGRATION_SCHEMA` no `.env`, nginx
     dev/prod e bootstrap de TLS.
 
 ### Fase 2.1 (próxima) — Auth + runtime multi-tenant
 
+Depende de tenant provisionável e `TenantPrismaService`; não iniciar antes.
+
 1. `config/env.validation.ts`.
-2. Auth JWT/RBAC + `User` dentro do tenant.
-3. `TenantInterceptor` populando `TenantContext`.
-4. `TenantPrismaService` com cache LRU e `$disconnect()`.
-5. Provisionamento + runner de migrações + teste TDD.
+2. `TenantPrismaService` com cache LRU e `$disconnect()`.
+3. Auth JWT/RBAC + `User` dentro do tenant + login resolvendo o tenant.
+4. `TenantInterceptor` populando `TenantContext` com `companyId`.
+5. Proteção dos endpoints globais (admin) e de tenant.
 
 ---
 
-## 8. Ordem de execução (Fase 2)
+## 8. Ordem de execução
+
+Ordem revisada para evitar dependência circular entre auth e provisionamento:
 
 ```
-1.  ✅ prisma/global/schema.prisma + prisma7.config.ts
-2.  ✅ prisma/tenant/schema.prisma + prisma7.tenant.config.ts
-3.  ✅ Scripts npm + variável TENANT_MIGRATION_SCHEMA
-4.  ✅ docker compose up -d
-5.  ✅ npm run prisma:migrate:global     # cria public.companies
-6.  ⏳ npm run prisma:migrate:tenant     # modelos + prisma/tenant/migrations
-7.  ✅ npm run prisma:generate
-8.  ⏳ config/env.validation.ts
-9.  ✅ PrismaService + PrismaModule
-10. ⏳ Auth JWT/RBAC + User no tenant
-11. ⏳ TenantInterceptor + TenantContext (produtor)
-12. ⏳ TenantPrismaService (LRU)
-13. ⏳ provision-company.use-case.ts + tenant-migrations.runner.ts
-14. ⏳ Primeiro teste TDD (provisionamento)
-15. ✅ Ajustes Dockerfile/ESLint/env + nginx dev/prod + docker build
+P0  ✅ coverage.include + exclusão de entidade removida
+P0  ✅ banco de teste workscale_test + globalSetup + migrate deploy
+P0  ✅ E2E de Companies com PostgreSQL real (sem mock de PrismaService)
+P1  ⏳ refatoração de companies: entidade rica + use cases + mappers
+P1  ⏳ testes unitários de entidade, use cases, repositório e mappers
+P2  ⏳ modelos + primeira migration do schema tenant
+P2  ⏳ config/env.validation.ts
+P2  ⏳ TenantPrismaService (LRU) + testes
+P2  ⏳ TenantSchema + runner de migrations (ledger/transação/lock)
+P2  ⏳ provision-company.use-case + Company.status + testes com banco real
+2.1 ⏳ Auth JWT/RBAC + User no tenant + login
+2.1 ⏳ TenantInterceptor + proteção de endpoints
 ```

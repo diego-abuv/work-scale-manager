@@ -27,7 +27,7 @@ npm run format        # prettier
 npm run test          # testes unitários (vitest)
 npm run test:watch
 npm run test:cov
-npm run test:e2e
+npm run test:e2e      # E2E com PostgreSQL real (workscale_test)
 ```
 
 Banco local:
@@ -41,35 +41,57 @@ npm run prisma:migrate:tenant     # gera migrações do schema tenant
 npm run prisma:generate           # gera os dois clients Prisma
 ```
 
+E2E:
+
+- `.env.test` (local/gitignored) define `TEST_DATABASE_URL` para
+  `workscale_test`; `.env.test.example` é o template.
+- `test/setup/global-setup.ts` cria o banco, roda `prisma migrate deploy` e
+  recusa banco cujo nome não termine em `_test`.
+- Nunca usar `DATABASE_URL` de desenvolvimento como fallback no E2E.
+
 ## Arquitetura
 
 Clean Architecture. Cada módulo em `src/modules/<modulo>/` tem:
 
-- `domain/` — entidades, value objects, interfaces de repositório (sem framework)
-- `application/` — use cases (regra de negócio)
-- `infrastructure/` — repositórios Prisma e adaptadores
-- `presentation/` — controllers e DTOs
+- `domain/` — entidades, value objects, erros e interfaces de repositório
+- `application/` — use cases (uma operação por arquivo) e commands
+- `infrastructure/` — repositórios Prisma/pg e mappers Prisma <-> domínio
+- `presentation/` — controllers, DTOs e mappers domínio -> resposta/erro HTTP
 
 Direção das dependências: `presentation -> application -> domain` e
-`infrastructure -> domain`. O `domain` não depende de nada externo.
+`infrastructure -> domain`. O `domain` não depende de framework, Prisma ou HTTP.
+
+Convenções:
+
+- **UseCase** para operação de negócio/transação; **Application Service** só para
+  fachada de leitura/CRUD sem regra própria. Não manter os dois para a mesma regra.
+- **Domain Service** só para regra que cruza agregados, sem I/O.
+- Invariantes e normalização ficam na entidade; existência/autorização/transação
+  ficam no use case; constraints e tradução `P2002`/`P2025` ficam no repositório.
+- Não duplicar DTO em `application` e `presentation`; o DTO HTTP vira command.
+- `companies` usa use cases separados, não `CompanyService`.
 
 ## Multi-tenant (estado atual)
 
-- Dois schemas Prisma: `prisma/global` (`public`, só `Company`) e
-  `prisma/tenant` (`tenant_<uuid>`). Configs: `prisma7.config.ts` e
+- Dois schemas Prisma: `prisma/global` (`public`, `Company`) e
+  `prisma/tenant` (schema planejado). Configs: `prisma7.config.ts` e
   `prisma7.tenant.config.ts`.
 - `Company` é dado global; não aplicar `TenantContext` no módulo `companies`.
-- `TenantContext` (AsyncLocalStorage) já existe como primitiva, mas ainda não
-  tem produtor: falta auth JWT/RBAC e `TenantInterceptor`.
+- `TenantContext` (AsyncLocalStorage) guarda `companyId`, não o nome do schema.
+  Ainda não tem produtor: falta auth JWT/RBAC e `TenantInterceptor`.
 - Ainda não existem `TenantPrismaService`, modelos/migrações do tenant,
   provisionamento de empresa nem `User`.
-- Planejado: `TenantInterceptor` popula o contexto a partir do JWT;
-  `TenantPrismaService` devolve um client por tenant (`PrismaPg(..., { schema })`)
-  com cache LRU e `$disconnect()` ao evictar.
-- Provisionamento deverá aplicar os `prisma/tenant/migrations/**/migration.sql`
-  via conexão `pg` crua, com `search_path` no novo schema.
-- Nunca use `slug` como nome de schema.
-- Nome de schema sempre derivado de UUID validado (evita SQL injection).
+- Nome do schema: `tenant_` + UUID **sem hífens** (39 chars), sempre derivado de
+  UUID validado por `TenantSchema`. Nunca use `slug` como nome de schema.
+- `Company.status` (`PENDING`/`ACTIVE`/`FAILED`) + `provisionedAt` rastreiam o
+  provisionamento e permitem retry.
+- Provisionamento: ledger `_tenant_migrations`, lock consultivo, transação única
+  para `CREATE SCHEMA` + migrations, `search_path` no schema novo e rollback
+  atômico. Migration não transacional é proibida.
+- `TenantPrismaService` devolverá um client por tenant
+  (`PrismaPg(..., { schema })`) com cache LRU e `$disconnect()` ao evictar.
+- `prisma7.tenant.config.ts` monta a URL com `new URL()` + `searchParams`, nunca
+  concatenando `?schema=`.
 
 ## Prisma 7
 
@@ -104,8 +126,16 @@ Direção das dependências: `presentation -> application -> domain` e
   - Branches: 85%
   - Functions: 90%
   - Lines: 90%
-- **Exclusões**: `src/main.ts`, `src/app.module.ts`, `src/**/*.module.ts`, `src/**/*.dto.ts`, `src/**/*.entity.ts`, `src/generated/**`, `test/**`.
-- **Cobertura alvo**: camadas `domain`, `application` e `shared` (regras de negócio).
-- **e2e**: testa contratos HTTP; não compõe cobertura de código.
+- **Inclusão explícita** (`coverage.include`): `domain`, `application`,
+  `infrastructure`, `shared` e `infra/prisma`. Sem isso o Vitest mede só arquivos
+  importados e gera falso positivo.
+- **Exclusões**: `src/main.ts`, `src/app.module.ts`, `src/**/*.module.ts`,
+  `src/**/*.dto.ts`, `src/generated/**`, `test/**`. **`*.entity.ts` não é
+  excluído** — entidades com regras têm testes unitários.
+- **Apresentação**: controllers/DTOs são cobertos por E2E de contrato; mappers de
+  apresentação têm testes unitários.
+- **e2e**: usa PostgreSQL real (`workscale_test`), sem mock de `PrismaService`;
+  não compõe cobertura de código.
 - **TDD**: teste unitário antes da implementação; e2e após estabilizar a rota.
-- **`npm run test:cov`** deve passar no CI local antes de push.
+- **`npm run test:cov`** deve passar no CI local antes de push. O baseline do P0
+  está abaixo do threshold até a refatoração/testes do P1.

@@ -8,9 +8,11 @@ comandos e arquitetura vive em `AGENTS.md` — leia-o como fonte principal.
 ## Resumo rápido
 
 - API NestJS (ESM, Node v24) para gestão de escalas de trabalho, multi-tenant
-  (schema `tenant_<uuid>`), público B2B (empresas/RH).
+  (schema `tenant_` + UUID sem hífens), público B2B (empresas/RH).
 - Stack: NestJS · Prisma · PostgreSQL · JWT/RBAC · class-validator · Swagger · Vitest.
-- Arquitetura: Clean Architecture (`domain` / `application` / `infrastructure` / `presentation`).
+- Arquitetura: Clean Architecture (`domain` / `application` / `infrastructure` / `presentation`),
+  com use cases separados e mappers explícitos.
+- E2E usa PostgreSQL real (`workscale_test`); unitários rodam sem banco.
 - Escopo completo e contexto legal: `docs/SCOPE.md`.
 
 ## Comandos essenciais
@@ -29,7 +31,7 @@ docker compose up -d  # Postgres local
 - Imports relativos ESM com extensão `.js`.
 - TDD: teste antes da implementação.
 - Toda entrada validada por DTO (`class-validator`).
-- Nunca usar `slug` como nome de schema; usar `tenant_<uuid>`.
+- Nunca usar `slug` como nome de schema; usar `tenant_` + UUID sem hífens.
 - Nunca commitar `.env`.
 - Rodar `npm run lint`, `npm run type-check`, `npm run test` e `npm run build`
   antes de concluir.

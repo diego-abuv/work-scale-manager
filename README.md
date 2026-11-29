@@ -9,9 +9,11 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
 - **Fase 1 (fundação):** concluída.
 - **Fase 2 (schema + fundação multi-tenant):** em andamento.
   - Pronto: schemas Prisma global/tenant, `PrismaService` global, `TenantContext`
-    com `AsyncLocalStorage`, logger centralizado e deploy com nginx/TLS.
-  - Pendente: auth JWT/RBAC, `TenantInterceptor`, `TenantPrismaService`,
-    modelos/migrações do schema tenant e provisionamento de empresas.
+    com `AsyncLocalStorage`, logger centralizado, deploy com nginx/TLS, cobertura
+    com `include` explícito e E2E com PostgreSQL real.
+  - Pendente: entidade/use cases de `companies`, modelos/migrações do schema
+    tenant, auth JWT/RBAC, `TenantInterceptor`, `TenantPrismaService` e
+    provisionamento de empresas com `Company.status` + ledger de migrations.
 
 O escopo completo e o contexto legal estão em [`docs/SCOPE.md`](docs/SCOPE.md).
 
@@ -28,14 +30,16 @@ Clean Architecture por módulo:
 
 ```
 src/modules/<modulo>/
-├── domain/          # entidades, value objects, portas de repositório
-├── application/     # casos de uso / regras de negócio
-├── infrastructure/  # repositórios Prisma e adaptadores
-└── presentation/    # controllers, DTOs e mapeamento HTTP
+├── domain/          # entidades, value objects, erros e portas de repositório
+├── application/     # use cases (uma operação por arquivo) e commands
+├── infrastructure/  # repositórios Prisma/pg e mappers Prisma <-> domínio
+└── presentation/    # controllers, DTOs e mappers domínio -> resposta/erro HTTP
 ```
 
 Direção das dependências: `presentation -> application -> domain` e
-`infrastructure -> domain`. O `domain` não depende de framework.
+`infrastructure -> domain`. O `domain` não depende de framework, Prisma ou HTTP.
+Use cases separados são o padrão para operações de negócio; `Service` fica
+restrito a fachadas de leitura/CRUD sem regra própria.
 
 ## Como rodar localmente
 
@@ -49,6 +53,9 @@ docker compose up -d postgres
 
 # migrações do schema global
 npm run prisma:migrate:global
+
+# E2E: banco isolado no mesmo container (cria workscale_test automaticamente)
+cp .env.test.example .env.test
 
 # API com watch
 npm run start:dev
@@ -94,6 +101,15 @@ npm run prisma:generate
 npm run prisma:migrate:global
 npm run prisma:migrate:tenant
 ```
+
+### Testes
+
+- Unitários: sem banco, cobrindo `domain`, `application`, `infrastructure`,
+  `shared` e `infra/prisma`.
+- E2E: PostgreSQL real no banco `workscale_test`, criado por
+  `test/setup/global-setup.ts`, migrado com `prisma migrate deploy` e limpo entre
+  testes. O setup recusa rodar contra banco cujo nome não termine em `_test`.
+- `.env.test` é local/gitignored; use `.env.test.example` como template.
 
 ## Documentação
 
