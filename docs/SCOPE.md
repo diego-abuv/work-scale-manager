@@ -397,12 +397,15 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 8. ✅ Testes de Companies para create/findAll/findById/findBySlug/update/delete,
    validação, conflitos, 404/400/409 (E2E com banco real a partir do P0).
 9. ✅ Thresholds de cobertura configurados (90/85/90/90) e `coverage.include`
-   explícito; cobertura real ainda abaixo do threshold até o P1.
-10. ⏳ Modelos + primeira migration do schema tenant.
-11. ⏳ Use case de provisionamento + runner de migrações (via `pg`), com ledger,
+   explícito; cobertura real de 100% statements/lines/functions e 90%+ branches.
+10. ✅ Refatoração de Companies: entidade rica, use cases separados, mappers
+    Prisma↔domínio e apresentação, slug `kebab-case`, update vazio rejeitado e
+    testes de entidade/use cases/repositório/mappers.
+11. ⏳ Modelos + primeira migration do schema tenant.
+12. ⏳ Use case de provisionamento + runner de migrações (via `pg`), com ledger,
     transação, lock e status da empresa.
-12. ⏳ Primeiro teste TDD do provisionamento.
-13. ✅ Ajustes: Dockerfile (gera os dois clients e copia migrações),
+13. ⏳ Primeiro teste TDD do provisionamento.
+14. ✅ Ajustes: Dockerfile (gera os dois clients e copia migrações),
     ESLint no lugar do oxlint, `TENANT_MIGRATION_SCHEMA` no `.env`, nginx
     dev/prod e bootstrap de TLS.
 
@@ -426,8 +429,9 @@ Ordem revisada para evitar dependência circular entre auth e provisionamento:
 P0  ✅ coverage.include + exclusão de entidade removida
 P0  ✅ banco de teste workscale_test + globalSetup + migrate deploy
 P0  ✅ E2E de Companies com PostgreSQL real (sem mock de PrismaService)
-P1  ⏳ refatoração de companies: entidade rica + use cases + mappers
-P1  ⏳ testes unitários de entidade, use cases, repositório e mappers
+P1  ✅ refatoração de companies: entidade rica + use cases + mappers
+P1  ✅ testes unitários de entidade, use cases, repositório e mappers
+P1  ✅ cobertura limpa de logger e PrismaService
 P2  ⏳ modelos + primeira migration do schema tenant
 P2  ⏳ config/env.validation.ts
 P2  ⏳ TenantPrismaService (LRU) + testes

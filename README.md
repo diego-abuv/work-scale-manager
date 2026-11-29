@@ -10,10 +10,11 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
 - **Fase 2 (schema + fundação multi-tenant):** em andamento.
   - Pronto: schemas Prisma global/tenant, `PrismaService` global, `TenantContext`
     com `AsyncLocalStorage`, logger centralizado, deploy com nginx/TLS, cobertura
-    com `include` explícito e E2E com PostgreSQL real.
-  - Pendente: entidade/use cases de `companies`, modelos/migrações do schema
-    tenant, auth JWT/RBAC, `TenantInterceptor`, `TenantPrismaService` e
-    provisionamento de empresas com `Company.status` + ledger de migrations.
+    com `include` explícito, E2E com PostgreSQL real e módulo `companies`
+    refatorado com entidade rica + use cases + mappers.
+  - Pendente: modelos/migrações do schema tenant, auth JWT/RBAC,
+    `TenantInterceptor`, `TenantPrismaService` e provisionamento de empresas com
+    `Company.status` + ledger de migrations.
 
 O escopo completo e o contexto legal estão em [`docs/SCOPE.md`](docs/SCOPE.md).
 

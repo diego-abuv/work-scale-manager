@@ -137,5 +137,4 @@ Convenções:
 - **e2e**: usa PostgreSQL real (`workscale_test`), sem mock de `PrismaService`;
   não compõe cobertura de código.
 - **TDD**: teste unitário antes da implementação; e2e após estabilizar a rota.
-- **`npm run test:cov`** deve passar no CI local antes de push. O baseline do P0
-  está abaixo do threshold até a refatoração/testes do P1.
+- **`npm run test:cov`** deve passar no CI local antes de push.
