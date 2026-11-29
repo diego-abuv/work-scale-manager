@@ -6,6 +6,9 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    globalSetup: './test/setup/global-setup.ts',
+    setupFiles: ['./test/setup/setup-env.ts'],
+    fileParallelism: false,
     sequence: { hooks: 'list', concurrent: false },
   },
 });

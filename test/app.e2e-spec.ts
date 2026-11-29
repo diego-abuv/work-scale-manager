@@ -4,153 +4,29 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { Server } from 'http';
-import { randomUUID } from 'crypto';
-import { Prisma } from '../src/generated/prisma-global/index.js';
-
-function createPrismaMock() {
-  const companies = new Map<
-    string,
-    {
-      id: string;
-      name: string;
-      slug: string;
-      createdAt: Date;
-      updatedAt: Date;
-    }
-  >();
-
-  function now(): Date {
-    return new Date();
-  }
-
-  function createP2002Error(
-    message: string,
-  ): Prisma.PrismaClientKnownRequestError {
-    return new Prisma.PrismaClientKnownRequestError(message, {
-      code: 'P2002',
-      clientVersion: '7.10.1',
-      meta: { target: ['slug'] },
-    });
-  }
-
-  function createP2025Error(
-    message: string,
-  ): Prisma.PrismaClientKnownRequestError {
-    return new Prisma.PrismaClientKnownRequestError(message, {
-      code: 'P2025',
-      clientVersion: '7.10.1',
-    });
-  }
-
-  const mock = {
-    company: {
-      findMany: () => Array.from(companies.values()),
-
-      findUnique: ({ where }: { where: { id?: string; slug?: string } }) => {
-        if (where.id) {
-          return companies.get(where.id) ?? null;
-        }
-        if (where.slug) {
-          return (
-            Array.from(companies.values()).find((c) => c.slug === where.slug) ??
-            null
-          );
-        }
-        return null;
-      },
-
-      findFirst: ({ where }: { where: { slug: string } }) => {
-        return (
-          Array.from(companies.values()).find((c) => c.slug === where.slug) ??
-          null
-        );
-      },
-
-      create: ({ data }: { data: { name: string; slug: string } }) => {
-        if (Array.from(companies.values()).some((c) => c.slug === data.slug)) {
-          throw createP2002Error('Unique constraint failed on slug');
-        }
-        const id = randomUUID();
-        const company = {
-          id,
-          name: data.name,
-          slug: data.slug,
-          createdAt: now(),
-          updatedAt: now(),
-        };
-        companies.set(id, company);
-        return company;
-      },
-
-      update: ({
-        where,
-        data,
-      }: {
-        where: { id: string };
-        data: { name?: string; slug?: string };
-      }) => {
-        const existing = companies.get(where.id);
-        if (!existing) {
-          throw createP2025Error('Record not found');
-        }
-        if (data.slug && data.slug !== existing.slug) {
-          const slugTaken = Array.from(companies.values()).some(
-            (c) => c.slug === data.slug && c.id !== where.id,
-          );
-          if (slugTaken) {
-            throw createP2002Error('Unique constraint failed on slug');
-          }
-        }
-        const updated = {
-          ...existing,
-          name: data.name ?? existing.name,
-          slug: data.slug ?? existing.slug,
-          updatedAt: now(),
-        };
-        companies.set(where.id, updated);
-        return updated;
-      },
-
-      delete: ({ where }: { where: { id: string } }) => {
-        if (!companies.has(where.id)) {
-          throw createP2025Error('Record not found');
-        }
-        companies.delete(where.id);
-        return { id: where.id };
-      },
-    },
-    reset: () => {
-      companies.clear();
-    },
-  };
-
-  return mock;
-}
 
 describe('Companies (e2e)', () => {
   let app: INestApplication;
   let httpServer: Server;
-  const prismaMock = createPrismaMock();
+  let prisma: PrismaService;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      .overrideProvider(PrismaService)
-      .useValue(prismaMock)
-      .compile();
+    }).compile();
 
     app = moduleFixture.createNestApplication();
     await app.init();
     httpServer = app.getHttpServer() as Server;
+    prisma = app.get(PrismaService);
   });
 
   afterAll(async () => {
     await app.close();
   });
 
-  beforeEach(() => {
-    prismaMock.reset();
+  beforeEach(async () => {
+    await prisma.company.deleteMany();
   });
 
   describe('GET /health', () => {

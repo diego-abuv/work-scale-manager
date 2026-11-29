@@ -12,6 +12,13 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
+      include: [
+        'src/modules/**/domain/**/*.ts',
+        'src/modules/**/application/**/*.ts',
+        'src/modules/**/infrastructure/**/*.ts',
+        'src/shared/**/*.ts',
+        'src/infra/prisma/**/*.ts',
+      ],
       thresholds: {
         statements: 90,
         branches: 85,
@@ -23,7 +30,7 @@ export default defineConfig({
         'src/app.module.ts',
         'src/**/*.module.ts',
         'src/**/*.dto.ts',
-        'src/**/*.entity.ts',
+        'src/**/*.spec.ts',
         'src/generated/**',
         'test/**',
       ],
