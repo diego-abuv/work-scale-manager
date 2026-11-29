@@ -5,26 +5,39 @@ import {
   Get,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
+  UseInterceptors,
   UsePipes,
   ValidationPipe,
-  UseInterceptors,
-  ParseUUIDPipe,
 } from '@nestjs/common';
-import { CompanyService } from '../application/company.service.js';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { CreateCompanyUseCase } from '../application/use-cases/create-company.use-case.js';
+import { DeleteCompanyUseCase } from '../application/use-cases/delete-company.use-case.js';
+import { GetCompanyByIdUseCase } from '../application/use-cases/get-company-by-id.use-case.js';
+import { GetCompanyBySlugUseCase } from '../application/use-cases/get-company-by-slug.use-case.js';
+import { ListCompaniesUseCase } from '../application/use-cases/list-companies.use-case.js';
+import { UpdateCompanyUseCase } from '../application/use-cases/update-company.use-case.js';
+import { LogInterceptor } from '../../../shared/logger/logger.interceptor.js';
+import { mapCompanyError } from './company-error.mapper.js';
 import { CompanyResponseDto } from './dtos/company.response.dto.js';
 import { CreateCompanyRequestDto } from './dtos/create-company.request.dto.js';
 import { UpdateCompanyRequestDto } from './dtos/update-company.request.dto.js';
-import { mapCompanyError } from './company-error.mapper.js';
-import { LogInterceptor } from '../../../shared/logger/logger.interceptor.js';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { toCompanyResponse } from './mappers/company-response.mapper.js';
 
 @ApiTags('Companies')
 @UseInterceptors(LogInterceptor)
 @Controller('companies')
 export class CompaniesController {
-  constructor(private readonly service: CompanyService) {}
+  constructor(
+    private readonly createCompany: CreateCompanyUseCase,
+    private readonly listCompanies: ListCompaniesUseCase,
+    private readonly getCompanyById: GetCompanyByIdUseCase,
+    private readonly getCompanyBySlug: GetCompanyBySlugUseCase,
+    private readonly updateCompany: UpdateCompanyUseCase,
+    private readonly deleteCompany: DeleteCompanyUseCase,
+  ) {}
 
   @Post()
   @ApiOperation({ summary: 'Criar empresa' })
@@ -34,11 +47,11 @@ export class CompaniesController {
     @Body() dto: CreateCompanyRequestDto,
   ): Promise<CompanyResponseDto> {
     try {
-      const company = await this.service.create({
+      const company = await this.createCompany.execute({
         name: dto.name,
         slug: dto.slug,
       });
-      return CompanyResponseDto.from(company);
+      return toCompanyResponse(company);
     } catch (error) {
       mapCompanyError(error);
     }
@@ -48,17 +61,17 @@ export class CompaniesController {
   @ApiOperation({ summary: 'Listar empresas' })
   @ApiResponse({ status: 200, description: 'Lista' })
   async findAll(): Promise<CompanyResponseDto[]> {
-    const companies = await this.service.findAll();
-    return companies.map((company) => CompanyResponseDto.from(company));
+    const companies = await this.listCompanies.execute();
+    return companies.map(toCompanyResponse);
   }
 
   @Get('slug/:slug')
   @ApiOperation({ summary: 'Buscar empresa por slug' })
   @ApiResponse({ status: 200, description: 'Empresa' })
   async findBySlug(@Param('slug') slug: string): Promise<CompanyResponseDto> {
-    const company = await this.service.findBySlug(slug);
+    const company = await this.getCompanyBySlug.execute(slug);
     if (!company) throw new NotFoundException();
-    return CompanyResponseDto.from(company);
+    return toCompanyResponse(company);
   }
 
   @Get(':id')
@@ -68,9 +81,9 @@ export class CompaniesController {
   async findById(
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CompanyResponseDto> {
-    const company = await this.service.findById(id);
+    const company = await this.getCompanyById.execute(id);
     if (!company) throw new NotFoundException();
-    return CompanyResponseDto.from(company);
+    return toCompanyResponse(company);
   }
 
   @Patch(':id')
@@ -84,11 +97,12 @@ export class CompaniesController {
     @Body() dto: UpdateCompanyRequestDto,
   ): Promise<CompanyResponseDto> {
     try {
-      const company = await this.service.update(id, {
+      const company = await this.updateCompany.execute({
+        id,
         name: dto.name,
         slug: dto.slug,
       });
-      return CompanyResponseDto.from(company);
+      return toCompanyResponse(company);
     } catch (error) {
       mapCompanyError(error);
     }
@@ -101,7 +115,7 @@ export class CompaniesController {
   @ApiResponse({ status: 404, description: 'Nao encontrada' })
   async delete(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     try {
-      await this.service.delete(id);
+      await this.deleteCompany.execute(id);
     } catch (error) {
       mapCompanyError(error);
     }

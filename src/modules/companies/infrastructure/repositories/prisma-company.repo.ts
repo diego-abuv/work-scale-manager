@@ -7,21 +7,15 @@ import {
   CompanyNotFoundError,
   CompanySlugTakenError,
 } from '../../domain/errors/company.errors.js';
+import { toDomain, toPersistence } from '../mappers/company.mapper.js';
 
-type CompanyRecord = {
-  id: string;
-  name: string;
-  slug: string;
-  createdAt: Date;
-  updatedAt: Date;
-};
+function translatePrismaError(error: unknown): never {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === 'P2002') throw new CompanySlugTakenError();
+    if (error.code === 'P2025') throw new CompanyNotFoundError();
+  }
 
-function toDomain(record: CompanyRecord): Company {
-  const company = new Company(record.name, record.slug);
-  company.id = record.id;
-  company.createdAt = record.createdAt;
-  company.updatedAt = record.updatedAt;
-  return company;
+  throw error;
 }
 
 @Injectable()
@@ -31,23 +25,19 @@ export class PrismaCompanyRepository implements ICompanyRepository {
   async create(company: Company): Promise<Company> {
     try {
       const created = await this.prisma.company.create({
-        data: { name: company.name, slug: company.slug },
+        data: toPersistence(company),
       });
 
       return toDomain(created);
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new CompanySlugTakenError();
-      }
-      throw error;
+      translatePrismaError(error);
     }
   }
 
   async findAll(): Promise<Company[]> {
-    const records = await this.prisma.company.findMany();
+    const records = await this.prisma.company.findMany({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
     return records.map(toDomain);
   }
 
@@ -65,32 +55,20 @@ export class PrismaCompanyRepository implements ICompanyRepository {
     try {
       await this.prisma.company.delete({ where: { id } });
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2025'
-      ) {
-        throw new CompanyNotFoundError();
-      }
-      throw error;
+      translatePrismaError(error);
     }
   }
 
   async update(company: Company): Promise<Company> {
     try {
       const updated = await this.prisma.company.update({
-        where: { id: company.id! },
+        where: { id: company.id },
         data: { name: company.name, slug: company.slug },
       });
 
       return toDomain(updated);
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new CompanySlugTakenError();
-      }
-      throw error;
+      translatePrismaError(error);
     }
   }
 }

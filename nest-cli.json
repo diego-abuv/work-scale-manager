@@ -5,8 +5,7 @@
   "compilerOptions": {
     "deleteOutDir": true,
     "assets": [
-      "generated/**/*",
-      "infra/prisma/**/*"
+      "generated/**/*"
     ]
   }
 }

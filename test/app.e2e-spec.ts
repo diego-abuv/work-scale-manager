@@ -85,6 +85,24 @@ describe('Companies (e2e)', () => {
             .expect(409);
         });
     });
+
+    it('normaliza nome e slug', () => {
+      return request(httpServer)
+        .post('/companies')
+        .send({ name: '  ACME Upper  ', slug: '  ACME-UPPER  ' })
+        .expect(201)
+        .expect((res) => {
+          expect((res.body as { name: string }).name).toBe('ACME Upper');
+          expect((res.body as { slug: string }).slug).toBe('acme-upper');
+        });
+    });
+
+    it('rejeita slug fora do padrao kebab-case', () => {
+      return request(httpServer)
+        .post('/companies')
+        .send({ name: 'ACME', slug: 'ACME Corp' })
+        .expect(400);
+    });
   });
 
   describe('GET /companies', () => {
@@ -228,6 +246,20 @@ describe('Companies (e2e)', () => {
           return request(httpServer)
             .patch(`/companies/${id}`)
             .send({ name: '' })
+            .expect(400);
+        });
+    });
+
+    it('retorna 400 para update vazio', () => {
+      return request(httpServer)
+        .post('/companies')
+        .send({ name: 'Empty Update', slug: 'empty-update' })
+        .expect(201)
+        .then((res) => {
+          const id = (res.body as { id: string }).id;
+          return request(httpServer)
+            .patch(`/companies/${id}`)
+            .send({})
             .expect(400);
         });
     });
