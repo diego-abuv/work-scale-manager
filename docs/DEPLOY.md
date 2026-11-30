@@ -96,7 +96,8 @@ Esta aplicação suporta certificado **válido para IP público** (Let's Encrypt
 Antes de existir certificado, o nginx **não consegue subir** com a configuração TLS
 (`nginx/nginx.conf` exige `fullchain.pem` e `privkey.pem`). Por isso o primeiro
 deploy usa o override `docker-compose.bootstrap.yml`, que sobe o nginx em HTTP
-puro e mantém o diretório do desafio ACME disponível.
+puro e mantém o diretório do desafio ACME disponível. O passo a passo completo,
+incluindo o que verificar em cada etapa, está na **seção 6.3**.
 
 ```bash
 # 1. Suba app/db/nginx em modo bootstrap (sem TLS)
@@ -231,9 +232,265 @@ A renovação usa o mesmo `renew-certs.sh` da seção 4.5.
 
 ---
 
-## 6. docker-compose.yml — diferenças dev vs produção
+## 6. Como subir a aplicação com Docker
 
-### Dev local (`docker-compose.yml`)
+Existem quatro formas de subir a stack. Cada uma usa um conjunto diferente de
+arquivos Compose:
+
+| Objetivo                        | Arquivos Compose                 | URL de teste               |
+| ------------------------------- | -------------------------------- | -------------------------- |
+| Dev local, HTTP                 | `docker-compose.yml`             | `http://localhost/health`  |
+| Dev local, HTTPS (autoassinado) | `+ docker-compose.prod.yml`      | `https://localhost/health` |
+| Primeiro boot em produção       | `+ docker-compose.bootstrap.yml` | `http://<IP>/health`       |
+| Produção com TLS                | `+ docker-compose.prod.yml`      | `https://<IP>/health`      |
+
+> **Regra de ouro:** use sempre o **mesmo par de `-f`** para subir, parar e
+> derrubar. Se você sobe com `-f docker-compose.prod.yml` e depois roda
+> `docker compose down` só com o arquivo base, o Compose entende que a
+> configuração mudou e recria os containers.
+
+Pré-requisitos comuns:
+
+- Docker Engine + Docker Compose **v2** (`docker compose version`)
+- `.env` criado a partir de `.env.example` (`cp .env.example .env`)
+- Portas 80 e/ou 443 livres no host
+
+### 6.1 Dev local — HTTP puro
+
+Cenário mais simples: nginx em HTTP na porta 80, app na rede interna e
+PostgreSQL acessível no host.
+
+```bash
+docker compose up -d --build
+```
+
+Confira:
+
+```bash
+docker compose ps
+curl -i http://localhost/health
+```
+
+Resultado esperado:
+
+```text
+NAME              STATUS                   PORTS
+workscale-app     Up (healthy)             127.0.0.1:3500->3500/tcp
+workscale-db      Up (healthy)             0.0.0.0:5432->5432/tcp
+workscale-nginx   Up                       0.0.0.0:80->80/tcp
+```
+
+```http
+HTTP/1.1 200 OK
+content-type: application/json
+
+{"status":"ok","uptime":12.3,"timestamp":"..."}
+```
+
+- Swagger: `http://localhost/api/docs` (via nginx) ou
+  `http://localhost:3500/api/docs` (direto no app).
+- Neste modo **não existe HTTPS**: a porta 443 não é publicada. `https://localhost`
+  falha com “could not send request”.
+
+### 6.2 Dev local — HTTPS com certificado autoassinado
+
+Use quando precisar testar o fluxo real de produção na sua máquina: redirect
+80 → 443, cookies `Secure`, proxy `X-Forwarded-Proto`, Postman/Swagger em HTTPS.
+
+Passo 1 — gerar o certificado (self-signed, válido para `localhost` e
+`127.0.0.1`):
+
+```bash
+mkdir -p nginx/certs
+openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
+  -keyout nginx/certs/privkey.pem \
+  -out nginx/certs/fullchain.pem \
+  -subj '/CN=localhost' \
+  -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
+```
+
+> Se `nginx/certs/` pertencer ao `root` (criado por um container antigo), rode
+> antes: `sudo chown -R "$USER:$USER" nginx/certs`.
+
+Passo 2 — conferir o certificado:
+
+```bash
+openssl x509 -in nginx/certs/fullchain.pem -noout -subject -dates -ext subjectAltName
+```
+
+```text
+subject=CN = localhost
+notBefore=Nov 30 23:24:00 2026 GMT
+notAfter=Nov 30 23:24:00 2027 GMT
+X509v3 Subject Alternative Name:
+    DNS:localhost, IP Address:127.0.0.1
+```
+
+Passo 3 — subir com o override de produção (é ele que publica a 443 e monta
+`nginx/certs/`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+Passo 4 — validar:
+
+```bash
+# aceita o certificado autoassinado
+curl -k https://localhost/health
+
+# valida o certificado contra a própria CA local
+curl --cacert nginx/certs/fullchain.pem https://localhost/health
+
+# confirma o redirect 80 -> 443
+curl -I http://localhost/health
+```
+
+```http
+HTTP/2 200
+content-type: application/json
+
+{"status":"ok","uptime":8.1,"timestamp":"..."}
+```
+
+Passo 5 — Postman:
+
+- Use `https://localhost/health` (porta implícita **443**, nunca `:3500`).
+- O Postman valida SSL por padrão e recusa o certificado autoassinado. Escolha
+  uma das opções:
+  - **Settings → General → SSL certificate verification → OFF**; ou
+  - **Settings → Certificates → CA Certificates → Add** e importe
+    `nginx/certs/fullchain.pem`.
+
+Pontos de atenção:
+
+- `nginx/certs/` é **gitignored**; nunca commite chave privada.
+- Vale por 365 dias. Se regerar, reinicie o nginx:
+  `docker compose -f docker-compose.yml -f docker-compose.prod.yml restart nginx`.
+- Isso é **só para desenvolvimento**. Em produção o certificado vem do Certbot
+  (seções 4 e 5); não copie o self-signed para o servidor.
+
+### 6.3 Primeiro boot em produção — bootstrap HTTP
+
+O `nginx.conf` de produção exige `fullchain.pem` e `privkey.pem` para iniciar.
+Sem certificado o nginx entra em restart loop, e sem nginx não há como responder
+ao desafio ACME que emite o certificado. O **bootstrap** resolve esse ciclo:
+sobe o nginx em HTTP puro na porta 80 apenas para servir
+`/.well-known/acme-challenge/`.
+
+O que o `docker-compose.bootstrap.yml` altera:
+
+```yaml
+services:
+  app:
+    ports: !reset [] # app não é publicado no host
+  nginx:
+    volumes: !override
+      - ./nginx/nginx.http.conf:/etc/nginx/nginx.conf:ro # HTTP, sem TLS
+      - ./certbot/www:/var/www/certbot:ro
+```
+
+Passo 1 — subir em modo bootstrap:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml \
+  up -d --build postgres app nginx
+```
+
+Valide por HTTP (a 443 ainda não existe):
+
+```bash
+curl -i http://<IP_PUBLICO>/health
+```
+
+Passo 2 — dry-run no staging do Let's Encrypt (não emite certificado, só valida
+o desafio HTTP-01):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml \
+  --profile prod run --rm certbot certonly \
+  --dry-run \
+  --webroot --webroot-path /var/www/certbot \
+  --ip-address <IP_PUBLICO> \
+  --preferred-profile shortlived \
+  --server https://acme-staging-v02.api.letsencrypt.org/directory
+```
+
+Se o dry-run passar, o challenge chegou ao nginx e retornou o token.
+
+Passo 3 — emitir o certificado de produção:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml \
+  --profile prod run --rm certbot certonly \
+  --webroot --webroot-path /var/www/certbot \
+  --ip-address <IP_PUBLICO> \
+  --preferred-profile shortlived \
+  --cert-name workscale-ip \
+  --deploy-hook /opt/workscale/deploy-hook.sh \
+  --non-interactive --agree-tos --email <seu@email.com>
+```
+
+O `deploy-hook.sh` copia `fullchain.pem` e `privkey.pem` para `nginx/certs/`
+(bind mount compartilhado com o nginx). Confirme:
+
+```bash
+ls -l nginx/certs/fullchain.pem nginx/certs/privkey.pem
+```
+
+Passo 4 — trocar para o modo produção com TLS (seção 6.4).
+
+> O bootstrap é **temporário**. Depois que o certificado existe, todo `up` deve
+> usar `docker-compose.prod.yml`.
+
+### 6.4 Produção com TLS
+
+Com o certificado em `nginx/certs/`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+Valide:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+curl -i https://<IP_OU_DOMINIO>/health
+curl -I http://<IP_OU_DOMINIO>/health # deve responder 301 para https
+```
+
+A renovação automática (obrigatória para o perfil short-lived) está na seção 4.5.
+
+### 6.5 Parar, subir de novo e persistência
+
+```bash
+# parar mantendo containers, volume e certs
+docker compose -f docker-compose.yml -f docker-compose.prod.yml stop
+
+# remover containers mantendo volume e certs
+docker compose -f docker-compose.yml -f docker-compose.prod.yml down
+
+# subir de novo sem rebuild
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+# rebuild quando mudou código/config do app
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build app nginx
+```
+
+O que persiste:
+
+| Item          | Onde fica                        | Sobrevive a `down`? |
+| ------------- | -------------------------------- | ------------------- |
+| Banco         | volume Docker `pgdata`           | sim                 |
+| Certificados  | `nginx/certs/` no host           | sim                 |
+| Código/config | imagem + arquivos do repositório | sim                 |
+
+> `docker compose ... down -v` **apaga o volume `pgdata`**, ou seja, o banco
+> inteiro. Use apenas quando quiser recomeçar do zero.
+
+### 6.6 Diferenças entre os arquivos Compose
+
+**Dev local (`docker-compose.yml`)**
 
 ```yaml
 app:
@@ -247,45 +504,26 @@ certbot:
   profiles: [prod] # não sobe em dev
 ```
 
-- O dev usa `nginx/nginx.http.conf`: **HTTP puro na porta 80**, sem certificado.
-- Não existe HTTPS local por padrão; `https://localhost` só funciona com um
-  certificado válido para `localhost` (não use o certificado de produção por IP).
-
-### Produção (`docker-compose.prod.yml`)
+**Produção (`docker-compose.prod.yml`)**
 
 ```yaml
 services:
   app:
     ports: !reset [] # app só na rede Docker interna
   nginx:
+    ports: !override
+      - '80:80'
+      - '443:443'
     volumes: !override
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/certs:/etc/nginx/certs:ro
       - ./certbot/www:/var/www/certbot:ro
 ```
 
-- O override troca o nginx para `nginx/nginx.conf` (TLS 443) e remove a porta
-  publicada do app.
-- `nginx/certs/fullchain.pem` e `privkey.pem` precisam existir antes de subir.
+**Bootstrap (`docker-compose.bootstrap.yml`)**
 
-### Bootstrap (primeiro certificado)
-
-`docker-compose.bootstrap.yml` mantém o nginx em HTTP (para o desafio ACME) e
-remove a porta pública do app. Use só até o certificado ser emitido.
-
-**Uso:**
-
-```bash
-# Dev
-docker compose up -d
-
-# Bootstrap (antes do primeiro certificado)
-docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml \
-  up -d --build postgres app nginx
-
-# Produção (depois do certificado)
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-```
+Mantém o nginx em HTTP (desafio ACME) e remove a porta pública do app. Use só
+até o certificado ser emitido.
 
 ---
 
@@ -295,6 +533,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 - **Nginx** responde `/health` via proxy para o app, não diretamente.
 - **Teste local (dev, HTTP):** `curl http://localhost/health` (200, JSON do app) e
   `curl http://localhost/companies` (200).
+- **Teste local (dev, HTTPS autoassinado):** `curl -k https://localhost/health`
+  após seguir a seção 6.2.
 - **Teste em produção (TLS):** `curl https://<IP_OU_DOMINIO>/health`.
 - **Monitoramento:** o healthcheck do Docker usa o endpoint `/health` (via proxy),
   que reflete o estado real do app.
@@ -323,8 +563,10 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 | Sintoma                                          | Causa provável                                          | Ação                                                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `nginx` em restart com `cannot load certificate` | `nginx/certs/fullchain.pem`/`privkey.pem` ausentes      | Use o bootstrap HTTP e emita o certificado antes de subir com `docker-compose.prod.yml`                  |
-| `https://localhost` falha em dev                 | Dev usa HTTP puro na porta 80                           | Use `http://localhost`; HTTPS local exigiria certificado para `localhost`                                |
+| `nginx` em restart com `cannot load certificate` | `nginx/certs/fullchain.pem`/`privkey.pem` ausentes      | Use o bootstrap HTTP (6.3) e emita o certificado antes de subir com `docker-compose.prod.yml`             |
+| `https://localhost` falha em dev                 | Subiu sem o override de produção (só porta 80)          | Suba com `-f docker-compose.prod.yml` e siga a seção 6.2                                                 |
+| Postman: erro de SSL / “could not send request”  | Certificado autoassinado ou porta errada                | Desligue SSL verification (ou importe o cert) e use `https://localhost` (443), nunca `:3500`             |
+| `https://localhost:3500` não conecta             | No modo prod o app não publica a 3500 no host           | Acesse pelo nginx: `https://localhost/health`                                                            |
 | `certbot certonly` falha no challenge            | Porta 80 bloqueada / nginx não servindo `/.well-known/` | Verifique firewall e se o nginx está no modo bootstrap: `curl http://IP/.well-known/acme-challenge/test` |
 | `docker compose exec certbot` falha              | O certbot é one-off (não fica rodando)                  | Use `docker compose ... --profile prod run --rm certbot ...`                                             |
 | Certificado expirou no navegador                 | Renovação não rodou / deploy-hook falhou                | `systemctl status workscale-certbot-renew.timer`, veja logs do hook                                      |

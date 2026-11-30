@@ -71,8 +71,13 @@ A API sobe em `http://localhost:3500`. O Swagger fica em
 docker compose up -d --build
 ```
 
-Em desenvolvimento o nginx usa HTTP na porta 80 (`nginx/nginx.http.conf`).
-O fluxo de produção com TLS está em [`docs/DEPLOY.md`](docs/DEPLOY.md).
+Em desenvolvimento o nginx usa HTTP na porta 80 (`nginx/nginx.http.conf`);
+a API fica em `http://localhost` e o Swagger em `http://localhost/api/docs`.
+
+Para testar **HTTPS local com certificado autoassinado**, o **primeiro boot em
+produção (bootstrap + Certbot)** e a **subida com TLS**, siga o passo a passo da
+seção [Como subir a aplicação com Docker](docs/DEPLOY.md#6-como-subir-a-aplicação-com-docker)
+em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Endpoints atuais
 
