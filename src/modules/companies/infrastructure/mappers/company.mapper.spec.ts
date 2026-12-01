@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Company } from '../../domain/company.entity.js';
+import { Company, CompanyStatus } from '../../domain/company.entity.js';
 import { toDomain, toPersistence } from './company.mapper.js';
 
 const ID = 'c03843c5-1913-429f-9c46-574ecf64737f';
@@ -12,6 +12,9 @@ describe('company mapper', () => {
       id: ID,
       name: 'ACME',
       slug: 'acme',
+      status: 'ACTIVE',
+      provisionedAt: UPDATED_AT,
+      provisioningError: null,
       createdAt: CREATED_AT,
       updatedAt: UPDATED_AT,
     });
@@ -20,6 +23,9 @@ describe('company mapper', () => {
     expect(company.id).toBe(ID);
     expect(company.name).toBe('ACME');
     expect(company.slug).toBe('acme');
+    expect(company.status).toBe(CompanyStatus.ACTIVE);
+    expect(company.provisionedAt).toBe(UPDATED_AT);
+    expect(company.provisioningError).toBeNull();
     expect(company.createdAt).toBe(CREATED_AT);
     expect(company.updatedAt).toBe(UPDATED_AT);
   });
@@ -31,6 +37,9 @@ describe('company mapper', () => {
       id: ID,
       name: 'ACME',
       slug: 'acme',
+      status: CompanyStatus.PENDING,
+      provisionedAt: null,
+      provisioningError: null,
     });
   });
 });

@@ -8,5 +8,6 @@ export interface ICompanyRepository {
   findById(id: string): Promise<Company | null>;
   findBySlug(slug: string): Promise<Company | null>;
   update(company: Company): Promise<Company>;
+  updateProvisioningState(company: Company): Promise<Company>;
   delete(id: string): Promise<void>;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Company } from './company.entity.js';
+import { Company, CompanyStatus } from './company.entity.js';
 import {
   CompanyInvalidNameError,
   CompanyInvalidSlugError,
@@ -9,11 +9,28 @@ import {
 const ID = 'c03843c5-1913-429f-9c46-574ecf64737f';
 const CREATED_AT = new Date('2026-01-01T10:00:00.000Z');
 const UPDATED_AT = new Date('2026-01-02T10:00:00.000Z');
+const NOW = new Date('2026-02-01T10:00:00.000Z');
+
+function persistedCompany(
+  overrides: Partial<Parameters<typeof Company.reconstitute>[0]> = {},
+): Company {
+  return Company.reconstitute({
+    id: ID,
+    name: 'ACME',
+    slug: 'acme',
+    status: CompanyStatus.PENDING,
+    provisionedAt: null,
+    provisioningError: null,
+    createdAt: CREATED_AT,
+    updatedAt: UPDATED_AT,
+    ...overrides,
+  });
+}
 
 describe('Company', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-02-01T10:00:00.000Z'));
+    vi.setSystemTime(NOW);
   });
 
   afterEach(() => {
@@ -21,7 +38,7 @@ describe('Company', () => {
   });
 
   describe('create', () => {
-    it('creates a company with id, normalized values and timestamps', () => {
+    it('creates a pending company with id, normalized values and timestamps', () => {
       const company = Company.create({
         id: ID,
         name: '  ACME Empresarial  ',
@@ -31,8 +48,11 @@ describe('Company', () => {
       expect(company.id).toBe(ID);
       expect(company.name).toBe('ACME Empresarial');
       expect(company.slug).toBe('acme-empresarial');
-      expect(company.createdAt).toEqual(new Date('2026-02-01T10:00:00.000Z'));
-      expect(company.updatedAt).toEqual(new Date('2026-02-01T10:00:00.000Z'));
+      expect(company.status).toBe(CompanyStatus.PENDING);
+      expect(company.provisionedAt).toBeNull();
+      expect(company.provisioningError).toBeNull();
+      expect(company.createdAt).toEqual(NOW);
+      expect(company.updatedAt).toEqual(NOW);
     });
 
     it.each(['', ' ', '   ', 'A', ' A '])('rejects invalid name %j', (name) => {
@@ -70,18 +90,19 @@ describe('Company', () => {
   });
 
   describe('reconstitute', () => {
-    it('restores a persisted company with its timestamps', () => {
-      const company = Company.reconstitute({
-        id: ID,
+    it('restores a persisted company with its provisioning state', () => {
+      const company = persistedCompany({
         name: '  ACME  ',
         slug: '  ACME  ',
-        createdAt: CREATED_AT,
-        updatedAt: UPDATED_AT,
+        status: CompanyStatus.ACTIVE,
+        provisionedAt: UPDATED_AT,
       });
 
       expect(company.id).toBe(ID);
       expect(company.name).toBe('ACME');
       expect(company.slug).toBe('acme');
+      expect(company.status).toBe(CompanyStatus.ACTIVE);
+      expect(company.provisionedAt).toBe(UPDATED_AT);
       expect(company.createdAt).toBe(CREATED_AT);
       expect(company.updatedAt).toBe(UPDATED_AT);
     });
@@ -89,19 +110,14 @@ describe('Company', () => {
 
   describe('update', () => {
     it('updates only the name and refreshes updatedAt', () => {
-      const company = Company.reconstitute({
-        id: ID,
-        name: 'ACME',
-        slug: 'acme',
-        createdAt: CREATED_AT,
-        updatedAt: UPDATED_AT,
-      });
+      const company = persistedCompany();
 
       company.update({ name: '  New Name  ' });
 
       expect(company.name).toBe('New Name');
       expect(company.slug).toBe('acme');
-      expect(company.updatedAt).toEqual(new Date('2026-02-01T10:00:00.000Z'));
+      expect(company.status).toBe(CompanyStatus.PENDING);
+      expect(company.updatedAt).toEqual(NOW);
       expect(company.createdAt).toBe(CREATED_AT);
     });
 
@@ -140,6 +156,41 @@ describe('Company', () => {
       );
       expect(company.name).toBe('ACME');
       expect(company.slug).toBe('acme');
+    });
+  });
+
+  describe('provisioning state', () => {
+    it('marks the company active and records the provisioning time', () => {
+      const company = persistedCompany({
+        status: CompanyStatus.FAILED,
+        provisioningError: 'previous failure',
+      });
+
+      company.markActive();
+
+      expect(company.status).toBe(CompanyStatus.ACTIVE);
+      expect(company.provisionedAt).toEqual(NOW);
+      expect(company.provisioningError).toBeNull();
+      expect(company.updatedAt).toEqual(NOW);
+    });
+
+    it('marks the company failed with a trimmed error', () => {
+      const company = persistedCompany();
+
+      company.markFailed('  migration failed  ');
+
+      expect(company.status).toBe(CompanyStatus.FAILED);
+      expect(company.provisionedAt).toBeNull();
+      expect(company.provisioningError).toBe('migration failed');
+      expect(company.updatedAt).toEqual(NOW);
+    });
+
+    it('uses a fallback message for an empty failure reason', () => {
+      const company = persistedCompany();
+
+      company.markFailed('   ');
+
+      expect(company.provisioningError).toBe('Unknown provisioning error');
     });
   });
 });

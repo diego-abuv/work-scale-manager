@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Company } from '../../domain/company.entity.js';
+import { Company, CompanyStatus } from '../../domain/company.entity.js';
 import { CompanyResponseDto } from '../dtos/company.response.dto.js';
 import { toCompanyResponse } from './company-response.mapper.js';
 
@@ -13,6 +13,9 @@ describe('toCompanyResponse', () => {
       id: ID,
       name: 'ACME',
       slug: 'acme',
+      status: CompanyStatus.ACTIVE,
+      provisionedAt: UPDATED_AT,
+      provisioningError: null,
       createdAt: CREATED_AT,
       updatedAt: UPDATED_AT,
     });
@@ -24,6 +27,8 @@ describe('toCompanyResponse', () => {
       id: ID,
       name: 'ACME',
       slug: 'acme',
+      status: CompanyStatus.ACTIVE,
+      provisionedAt: UPDATED_AT,
       createdAt: CREATED_AT,
       updatedAt: UPDATED_AT,
     });

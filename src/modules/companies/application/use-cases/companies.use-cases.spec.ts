@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Company } from '../../domain/company.entity.js';
+import { Company, CompanyStatus } from '../../domain/company.entity.js';
 import type { ICompanyRepository } from '../../domain/company.repository.port.js';
 import {
   CompanyNotFoundError,
@@ -25,6 +25,7 @@ function createRepoMock(): ICompanyRepository {
     findById: vi.fn(),
     findBySlug: vi.fn(),
     update: vi.fn(),
+    updateProvisioningState: vi.fn(),
     delete: vi.fn(),
   };
 }
@@ -34,6 +35,9 @@ function createCompany(name = 'ACME', slug = 'acme'): Company {
     id: ID,
     name,
     slug,
+    status: CompanyStatus.PENDING,
+    provisionedAt: null,
+    provisioningError: null,
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
   });
@@ -63,6 +67,7 @@ describe('company use cases', () => {
       expect(created?.id).toMatch(UUID_PATTERN);
       expect(created?.name).toBe('ACME');
       expect(created?.slug).toBe('acme');
+      expect(created?.status).toBe(CompanyStatus.PENDING);
     });
 
     it('does not call the repository when the entity is invalid', async () => {

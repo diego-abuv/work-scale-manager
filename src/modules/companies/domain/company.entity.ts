@@ -9,6 +9,7 @@ const NAME_MAX_LENGTH = 100;
 const SLUG_MIN_LENGTH = 2;
 const SLUG_MAX_LENGTH = 50;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const UNKNOWN_PROVISIONING_ERROR = 'Unknown provisioning error';
 
 export interface CreateCompanyProps {
   id: string;
@@ -16,7 +17,16 @@ export interface CreateCompanyProps {
   slug: string;
 }
 
+export enum CompanyStatus {
+  PENDING = 'PENDING',
+  ACTIVE = 'ACTIVE',
+  FAILED = 'FAILED',
+}
+
 export interface ReconstituteCompanyProps extends CreateCompanyProps {
+  status: CompanyStatus;
+  provisionedAt: Date | null;
+  provisioningError: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -54,13 +64,19 @@ export class Company {
   readonly id: string;
   readonly createdAt: Date;
   updatedAt: Date;
+  provisionedAt: Date | null;
+  provisioningError: string | null;
   private _name: string;
   private _slug: string;
+  private _status: CompanyStatus;
 
   private constructor(props: ReconstituteCompanyProps) {
     this.id = props.id;
     this._name = props.name;
     this._slug = props.slug;
+    this._status = props.status;
+    this.provisionedAt = props.provisionedAt;
+    this.provisioningError = props.provisioningError;
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
   }
@@ -72,6 +88,9 @@ export class Company {
       id: props.id,
       name: normalizeName(props.name),
       slug: normalizeSlug(props.slug),
+      status: CompanyStatus.PENDING,
+      provisionedAt: null,
+      provisioningError: null,
       createdAt: now,
       updatedAt: now,
     });
@@ -82,6 +101,9 @@ export class Company {
       id: props.id,
       name: normalizeName(props.name),
       slug: normalizeSlug(props.slug),
+      status: props.status,
+      provisionedAt: props.provisionedAt,
+      provisioningError: props.provisioningError,
       createdAt: props.createdAt,
       updatedAt: props.updatedAt,
     });
@@ -93,6 +115,10 @@ export class Company {
 
   get slug(): string {
     return this._slug;
+  }
+
+  get status(): CompanyStatus {
+    return this._status;
   }
 
   update(changes: UpdateCompanyProps): void {
@@ -107,6 +133,25 @@ export class Company {
 
     this._name = name;
     this._slug = slug;
+    this.updatedAt = new Date();
+  }
+
+  markActive(): void {
+    const now = new Date();
+
+    this._status = CompanyStatus.ACTIVE;
+    this.provisionedAt = now;
+    this.provisioningError = null;
+    this.updatedAt = now;
+  }
+
+  markFailed(reason: string): void {
+    const message = reason.trim();
+
+    this._status = CompanyStatus.FAILED;
+    this.provisionedAt = null;
+    this.provisioningError =
+      message.length > 0 ? message : UNKNOWN_PROVISIONING_ERROR;
     this.updatedAt = new Date();
   }
 }

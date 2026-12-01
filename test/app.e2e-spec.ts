@@ -49,6 +49,10 @@ describe('Companies (e2e)', () => {
         .expect((res) => {
           expect((res.body as { slug: string }).slug).toBe('acme');
           expect((res.body as { id: string }).id).toBeDefined();
+          expect((res.body as { status: string }).status).toBe('PENDING');
+          expect(
+            (res.body as { provisionedAt: Date | null }).provisionedAt,
+          ).toBeNull();
         });
     });
 
