@@ -55,12 +55,15 @@ export class TenantPrismaService implements OnModuleDestroy {
   private disconnect(client: PrismaClient): void {
     let pending: Promise<void>;
 
-    pending = client.$disconnect().then(
-      () => undefined,
-      () => undefined,
-    ).finally(() => {
-      this.pendingDisconnects.delete(pending);
-    });
+    pending = client
+      .$disconnect()
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        this.pendingDisconnects.delete(pending);
+      });
 
     this.pendingDisconnects.add(pending);
   }
