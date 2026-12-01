@@ -6,3 +6,105 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum Role {
+  ADMIN
+  HR
+  EMPLOYEE
+}
+
+enum ShiftStatus {
+  SCHEDULED
+  COMPLETED
+  ABSENT
+  CANCELLED
+}
+
+enum SwapStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String
+  role         Role
+  employeeId   String?   @unique @db.Uuid
+  employee     Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Department {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String
+  employees Employee[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model Employee {
+  id             String      @id @default(uuid()) @db.Uuid
+  name           String
+  email          String      @unique
+  document       String      @unique
+  hireDate       DateTime    @db.Date
+  departmentId   String      @db.Uuid
+  department     Department  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  user           User?
+  shifts         Shift[]
+  requestedSwaps ShiftSwap[] @relation("SwapRequester")
+  targetedSwaps  ShiftSwap[] @relation("SwapTarget")
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([departmentId])
+}
+
+model WorkSchedule {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  weeklyHours Int
+  active      Boolean  @default(true)
+  shifts      Shift[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Shift {
+  id             String        @id @default(uuid()) @db.Uuid
+  employeeId     String        @db.Uuid
+  workScheduleId String?       @db.Uuid
+  date           DateTime      @db.Date
+  startTime      String        @db.VarChar(5)
+  endTime        String        @db.VarChar(5)
+  status         ShiftStatus   @default(SCHEDULED)
+  employee       Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  workSchedule   WorkSchedule? @relation(fields: [workScheduleId], references: [id], onDelete: SetNull)
+  swaps          ShiftSwap[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([employeeId, date])
+  @@index([workScheduleId])
+}
+
+model ShiftSwap {
+  id          String     @id @default(uuid()) @db.Uuid
+  shiftId     String     @db.Uuid
+  requesterId String     @db.Uuid
+  targetId    String     @db.Uuid
+  status      SwapStatus @default(PENDING)
+  shift       Shift      @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  requester   Employee   @relation("SwapRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  target      Employee   @relation("SwapTarget", fields: [targetId], references: [id], onDelete: Restrict)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([shiftId])
+  @@index([requesterId])
+  @@index([targetId])
+}
