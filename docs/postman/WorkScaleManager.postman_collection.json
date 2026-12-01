@@ -1,0 +1,571 @@
+{
+  "info": {
+    "_postman_id": "b1c6f0a2-7d43-4a9e-9f6a-1f5a3c9d2e77",
+    "name": "Work Scale Manager",
+    "description": "Colecao de todas as rotas da API. Use o Collection Runner para executar na ordem das pastas. A criacao de empresa provisiona o tenant de verdade (cria schema no Postgres).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Health check da aplicacao."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responde ok', () => pm.expect(pm.response.json().status).to.eql('ok'));",
+                  "pm.test('tem uptime e timestamp', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.uptime).to.be.a('number');",
+                  "  pm.expect(body.timestamp).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Companies - Fluxo principal",
+      "item": [
+        {
+          "name": "POST /companies (cria e provisiona)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"ACME Empresarial\",\n  \"slug\": \"acme-{{$timestamp}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/companies",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies"]
+            },
+            "description": "Cria a empresa como PENDING, provisiona o schema tenant_<uuid> e retorna ACTIVE. Captura companyId e companySlug nas variaveis da colecao."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('provisionada', () => {",
+                  "  pm.expect(body.status).to.eql('ACTIVE');",
+                  "  pm.expect(body.provisionedAt).to.be.a('string');",
+                  "});",
+                  "pm.test('tem id e slug', () => {",
+                  "  pm.expect(body.id).to.be.a('string');",
+                  "  pm.expect(body.slug).to.be.a('string');",
+                  "});",
+                  "pm.collectionVariables.set('companyId', body.id);",
+                  "pm.collectionVariables.set('companySlug', body.slug);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /companies",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies"]
+            },
+            "description": "Lista todas as empresas."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('retorna array', () => pm.expect(pm.response.json()).to.be.an('array'));",
+                  "pm.test('contem a empresa criada', () => {",
+                  "  const id = pm.collectionVariables.get('companyId');",
+                  "  pm.expect(pm.response.json().some((c) => c.id === id)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /companies/:id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companyId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "{{companyId}}"]
+            },
+            "description": "Busca a empresa pelo id capturado na criacao."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('id confere', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('companyId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /companies/slug/:slug",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/slug/{{companySlug}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "slug", "{{companySlug}}"]
+            },
+            "description": "Busca a empresa pelo slug capturado na criacao."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('slug confere', () => pm.expect(pm.response.json().slug).to.eql(pm.collectionVariables.get('companySlug')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /companies/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"ACME Empresarial Atualizada\",\n  \"slug\": \"acme-updated-{{$timestamp}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companyId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "{{companyId}}"]
+            },
+            "description": "Atualiza nome e slug. Atualiza companySlug com o novo valor."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('nome atualizado', () => pm.expect(body.name).to.eql('ACME Empresarial Atualizada'));",
+                  "pm.test('slug atualizado', () => pm.expect(body.slug).to.contain('acme-updated-'));",
+                  "pm.collectionVariables.set('companySlug', body.slug);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /companies/:id/provision (idempotente)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companyId}}/provision",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "{{companyId}}", "provision"]
+            },
+            "description": "Reprovisiona uma empresa ja ACTIVE; deve ser idempotente e responder 200."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('continua ACTIVE', () => pm.expect(pm.response.json().status).to.eql('ACTIVE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /companies/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companyId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "{{companyId}}"]
+            },
+            "description": "Remove a empresa. O schema tenant_<uuid> NAO e removido automaticamente."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Companies - Casos de erro",
+      "item": [
+        {
+          "name": "POST /companies (slug duplicado) - expect 409",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Duplicada Um\",\n  \"slug\": \"{{duplicateSlug}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/companies",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies"]
+            },
+            "description": "Primeira criacao com o slug reservado; deve responder 201."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('duplicateSlug', 'duplicado-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('errorCompanyId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /companies (slug duplicado de novo) - expect 409",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Duplicada Dois\",\n  \"slug\": \"{{duplicateSlug}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/companies",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies"]
+            },
+            "description": "Mesmo slug; deve responder 409 Conflict."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /companies (payload invalido) - expect 400",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"A\",\n  \"slug\": \"Slug Invalido!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/companies",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies"]
+            },
+            "description": "Nome curto e slug fora do kebab-case; deve responder 400."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /companies/:id (uuid invalido) - expect 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/nao-e-uuid",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "nao-e-uuid"]
+            },
+            "description": "UUID invalido no path; deve responder 400."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /companies/:id (inexistente) - expect 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/c03843c5-1913-429f-9c46-574ecf64737f",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "c03843c5-1913-429f-9c46-574ecf64737f"]
+            },
+            "description": "UUID valido sem empresa; deve responder 404."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /companies/slug/:slug (inexistente) - expect 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/slug/slug-que-nao-existe",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "slug", "slug-que-nao-existe"]
+            },
+            "description": "Slug sem empresa; deve responder 404."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /companies/:id (payload vazio) - expect 400",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{errorCompanyId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "{{errorCompanyId}}"]
+            },
+            "description": "Update vazio em empresa existente; a entidade rejeita com 400."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /companies/:id/provision (inexistente) - expect 404",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/c03843c5-1913-429f-9c46-574ecf64737f/provision",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "c03843c5-1913-429f-9c46-574ecf64737f", "provision"]
+            },
+            "description": "Provisionamento de empresa inexistente; deve responder 404."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /companies/:id (inexistente) - expect 404",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/c03843c5-1913-429f-9c46-574ecf64737f",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "c03843c5-1913-429f-9c46-574ecf64737f"]
+            },
+            "description": "Remocao de empresa inexistente; deve responder 404."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /companies/:id (cleanup) - expect 200",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{errorCompanyId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["companies", "{{errorCompanyId}}"]
+            },
+            "description": "Remove a empresa criada nos casos de erro. O schema tenant permanece."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3500",
+      "type": "string"
+    },
+    {
+      "key": "companyId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "companySlug",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "duplicateSlug",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "errorCompanyId",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
