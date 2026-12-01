@@ -7,14 +7,14 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
 ## Status
 
 - **Fase 1 (fundação):** concluída.
-- **Fase 2 (schema + fundação multi-tenant):** em andamento.
-  - Pronto: schemas Prisma global/tenant, `PrismaService` global, `TenantContext`
-    com `AsyncLocalStorage`, logger centralizado, deploy com nginx/TLS, cobertura
-    com `include` explícito, E2E com PostgreSQL real e módulo `companies`
-    refatorado com entidade rica + use cases + mappers.
-  - Pendente: modelos/migrações do schema tenant, auth JWT/RBAC,
-    `TenantInterceptor`, `TenantPrismaService` e provisionamento de empresas com
-    `Company.status` + ledger de migrations.
+- **Fase 2 (schema + fundação multi-tenant):** concluída.
+  - Pronto: schemas Prisma global/tenant com modelos do MVP e migrations,
+    `PrismaService` global, `TenantContext` com `AsyncLocalStorage`, validação de
+    env, logger centralizado, deploy com nginx/TLS, cobertura com `include`
+    explícito, E2E com PostgreSQL real, módulo `companies` refatorado e
+    provisionamento de tenant com ledger de migrations.
+  - Pendente (Fase 2.1): auth JWT/RBAC, `TenantPrismaService`,
+    `TenantInterceptor` e proteção dos endpoints.
 
 O escopo completo e o contexto legal estão em [`docs/SCOPE.md`](docs/SCOPE.md).
 
@@ -81,15 +81,21 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Endpoints atuais
 
-| Método   | Rota                    | Descrição              |
-| -------- | ----------------------- | ---------------------- |
-| `GET`    | `/health`               | Health check           |
-| `GET`    | `/companies`            | Lista empresas         |
-| `POST`   | `/companies`            | Cria empresa           |
-| `GET`    | `/companies/:id`        | Busca empresa por ID   |
-| `GET`    | `/companies/slug/:slug` | Busca empresa por slug |
-| `PATCH`  | `/companies/:id`        | Atualiza empresa       |
-| `DELETE` | `/companies/:id`        | Remove empresa         |
+| Método   | Rota                       | Descrição                           |
+| -------- | -------------------------- | ----------------------------------- |
+| `GET`    | `/health`                  | Health check                        |
+| `GET`    | `/companies`               | Lista empresas                      |
+| `POST`   | `/companies`               | Cria empresa e provisiona o tenant  |
+| `GET`    | `/companies/:id`           | Busca empresa por ID                |
+| `GET`    | `/companies/slug/:slug`    | Busca empresa por slug              |
+| `POST`   | `/companies/:id/provision` | Reprovisiona o tenant (idempotente) |
+| `PATCH`  | `/companies/:id`           | Atualiza empresa                    |
+| `DELETE` | `/companies/:id`           | Remove empresa                      |
+
+`POST /companies` executa o provisionamento síncrono: cria a empresa como
+`PENDING`, cria o schema `tenant_<uuid_sem_hifens>`, aplica as migrations do
+tenant e responde `ACTIVE`. Em falha, a empresa fica `FAILED` e a resposta é
+`503`; o retry pode ser feito por `POST /companies/:id/provision`.
 
 ## Scripts
 
