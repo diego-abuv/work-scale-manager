@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => {
   class PrismaClient {
     $disconnect = vi.fn().mockResolvedValue(undefined);
 
-    constructor(_options: { adapter: unknown }) {
+    constructor() {
       clients.push(this);
     }
   }
@@ -124,7 +124,7 @@ describe('TenantPrismaService', () => {
     const service = new TenantPrismaService(config as unknown as ConfigService);
 
     TenantContext.run({ companyId: companyId(1) }, () => service.client);
-    mocks.clients[0]!.$disconnect.mockReturnValue(disconnectPromise);
+    mocks.clients[0].$disconnect.mockReturnValue(disconnectPromise);
 
     let destroyed = false;
     const destroyPromise = service.onModuleDestroy().then(() => {
