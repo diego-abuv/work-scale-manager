@@ -74,22 +74,32 @@ Convenções:
 ## Multi-tenant (estado atual)
 
 - Dois schemas Prisma: `prisma/global` (`public`, `Company`) e
-  `prisma/tenant` (schema planejado). Configs: `prisma7.config.ts` e
+  `prisma/tenant` (modelos do MVP + migrations). Configs: `prisma7.config.ts` e
   `prisma7.tenant.config.ts`.
 - `Company` é dado global; não aplicar `TenantContext` no módulo `companies`.
 - `TenantContext` (AsyncLocalStorage) guarda `companyId`, não o nome do schema.
   Ainda não tem produtor: falta auth JWT/RBAC e `TenantInterceptor`.
-- Ainda não existem `TenantPrismaService`, modelos/migrações do tenant,
-  provisionamento de empresa nem `User`.
+- `TenantPrismaService` já existe
+  (`src/infra/prisma/tenant-prisma.service.ts`, registrado/exportado no
+  `PrismaModule`); ainda não existe auth (JWT/RBAC) nem módulo de `User` — o
+  modelo `User` já existe no schema tenant. O schema tenant e o
+  provisionamento já existem.
 - Nome do schema: `tenant_` + UUID **sem hífens** (39 chars), sempre derivado de
   UUID validado por `TenantSchema`. Nunca use `slug` como nome de schema.
-- `Company.status` (`PENDING`/`ACTIVE`/`FAILED`) + `provisionedAt` rastreiam o
-  provisionamento e permitem retry.
+- `Company.status` (`PENDING`/`ACTIVE`/`FAILED`) + `provisionedAt` +
+  `provisioningError` rastreiam o provisionamento e permitem retry.
+- `POST /companies` cria a empresa `PENDING`, provisiona e retorna `ACTIVE`; em
+  falha persiste `FAILED` e responde `503`. `POST /companies/:id/provision`
+  refaz o provisionamento de forma idempotente.
 - Provisionamento: ledger `_tenant_migrations`, lock consultivo, transação única
-  para `CREATE SCHEMA` + migrations, `search_path` no schema novo e rollback
-  atômico. Migration não transacional é proibida.
-- `TenantPrismaService` devolverá um client por tenant
-  (`PrismaPg(..., { schema })`) com cache LRU e `$disconnect()` ao evictar.
+  para `CREATE SCHEMA` + migrations, `search_path` no schema novo, validação de
+  checksum e rollback atômico. Migration não transacional é proibida.
+- O runner lê `prisma/tenant/migrations` em runtime; o Dockerfile copia esse
+  diretório para a imagem de produção.
+- `TenantPrismaService` devolve um client por tenant
+  (`PrismaPg(..., { schema })`) com cache LRU (máx. 100 clients) e
+  `$disconnect()` ao evictar e no shutdown do módulo. Ainda sem consumidor:
+  falta o `TenantInterceptor` para popular o `TenantContext`.
 - `prisma7.tenant.config.ts` monta a URL com `new URL()` + `searchParams`, nunca
   concatenando `?schema=`.
 
@@ -126,7 +136,7 @@ Convenções:
   - Branches: 85%
   - Functions: 90%
   - Lines: 90%
-- **Inclusão explícita** (`coverage.include`): `domain`, `application`,
+- **Inclusão explícita** (`coverage.include`): `config`, `domain`, `application`,
   `infrastructure`, `shared` e `infra/prisma`. Sem isso o Vitest mede só arquivos
   importados e gera falso positivo.
 - **Exclusões**: `src/main.ts`, `src/app.module.ts`, `src/**/*.module.ts`,

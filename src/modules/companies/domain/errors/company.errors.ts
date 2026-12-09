@@ -32,3 +32,13 @@ export class CompanyNoChangesError extends Error {
     this.name = 'CompanyNoChangesError';
   }
 }
+
+export class CompanyProvisioningFailedError extends Error {
+  constructor(
+    readonly companyId: string,
+    readonly reason?: unknown,
+  ) {
+    super('Company provisioning failed');
+    this.name = 'CompanyProvisioningFailedError';
+  }
+}

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../../../../generated/prisma-global/index.js';
 import type { PrismaService } from '../../../../infra/prisma/prisma.service.js';
-import { Company } from '../../domain/company.entity.js';
+import { Company, CompanyStatus } from '../../domain/company.entity.js';
 import {
   CompanyNotFoundError,
   CompanySlugTakenError,
@@ -15,6 +15,9 @@ const RECORD = {
   id: ID,
   name: 'ACME',
   slug: 'acme',
+  status: 'PENDING' as const,
+  provisionedAt: null,
+  provisioningError: null,
   createdAt: CREATED_AT,
   updatedAt: UPDATED_AT,
 };
@@ -51,7 +54,14 @@ describe('PrismaCompanyRepository', () => {
       const result = await repository.create(entity);
 
       expect(company.create).toHaveBeenCalledWith({
-        data: { id: ID, name: 'ACME', slug: 'acme' },
+        data: {
+          id: ID,
+          name: 'ACME',
+          slug: 'acme',
+          status: CompanyStatus.PENDING,
+          provisionedAt: null,
+          provisioningError: null,
+        },
       });
       expect(result).toBeInstanceOf(Company);
       expect(result.id).toBe(ID);
@@ -143,6 +153,9 @@ describe('PrismaCompanyRepository', () => {
         id: ID,
         name: 'New Name',
         slug: 'acme',
+        status: CompanyStatus.PENDING,
+        provisionedAt: null,
+        provisioningError: null,
         createdAt: CREATED_AT,
         updatedAt: UPDATED_AT,
       });
@@ -182,6 +195,61 @@ describe('PrismaCompanyRepository', () => {
 
       await expect(
         repository.update(
+          Company.create({ id: ID, name: 'ACME', slug: 'acme' }),
+        ),
+      ).rejects.toBe(error);
+    });
+  });
+
+  describe('updateProvisioningState', () => {
+    it('persists status, provisionedAt and provisioningError', async () => {
+      company.update.mockResolvedValue({
+        ...RECORD,
+        status: 'ACTIVE',
+        provisionedAt: UPDATED_AT,
+        provisioningError: null,
+      });
+      const entity = Company.reconstitute({
+        id: ID,
+        name: 'ACME',
+        slug: 'acme',
+        status: CompanyStatus.ACTIVE,
+        provisionedAt: UPDATED_AT,
+        provisioningError: null,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+      });
+
+      const result = await repository.updateProvisioningState(entity);
+
+      expect(company.update).toHaveBeenCalledWith({
+        where: { id: ID },
+        data: {
+          status: CompanyStatus.ACTIVE,
+          provisionedAt: UPDATED_AT,
+          provisioningError: null,
+        },
+      });
+      expect(result.status).toBe(CompanyStatus.ACTIVE);
+      expect(result.provisionedAt).toBe(UPDATED_AT);
+    });
+
+    it('maps P2025 to CompanyNotFoundError', async () => {
+      company.update.mockRejectedValue(prismaError('P2025'));
+
+      await expect(
+        repository.updateProvisioningState(
+          Company.create({ id: ID, name: 'ACME', slug: 'acme' }),
+        ),
+      ).rejects.toThrow(CompanyNotFoundError);
+    });
+
+    it('rethrows unknown errors', async () => {
+      const error = new Error('connection lost');
+      company.update.mockRejectedValue(error);
+
+      await expect(
+        repository.updateProvisioningState(
           Company.create({ id: ID, name: 'ACME', slug: 'acme' }),
         ),
       ).rejects.toBe(error);

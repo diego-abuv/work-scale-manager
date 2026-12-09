@@ -71,4 +71,21 @@ export class PrismaCompanyRepository implements ICompanyRepository {
       translatePrismaError(error);
     }
   }
+
+  async updateProvisioningState(company: Company): Promise<Company> {
+    try {
+      const updated = await this.prisma.company.update({
+        where: { id: company.id },
+        data: {
+          status: company.status,
+          provisionedAt: company.provisionedAt,
+          provisioningError: company.provisioningError,
+        },
+      });
+
+      return toDomain(updated);
+    } catch (error) {
+      translatePrismaError(error);
+    }
+  }
 }

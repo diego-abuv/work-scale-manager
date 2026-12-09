@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
+import { dropTenantSchemas } from './setup/tenant-schemas.js';
 import { Server } from 'http';
 
 describe('Companies (e2e)', () => {
@@ -22,10 +23,12 @@ describe('Companies (e2e)', () => {
   });
 
   afterAll(async () => {
+    await dropTenantSchemas();
     await app.close();
   });
 
   beforeEach(async () => {
+    await dropTenantSchemas();
     await prisma.company.deleteMany();
   });
 
@@ -49,6 +52,10 @@ describe('Companies (e2e)', () => {
         .expect((res) => {
           expect((res.body as { slug: string }).slug).toBe('acme');
           expect((res.body as { id: string }).id).toBeDefined();
+          expect((res.body as { status: string }).status).toBe('ACTIVE');
+          expect(
+            (res.body as { provisionedAt: string | null }).provisionedAt,
+          ).not.toBeNull();
         });
     });
 
@@ -102,6 +109,36 @@ describe('Companies (e2e)', () => {
         .post('/companies')
         .send({ name: 'ACME', slug: 'ACME Corp' })
         .expect(400);
+    });
+  });
+
+  describe('POST /companies/:id/provision', () => {
+    it('retorna 404 quando a empresa nao existe', () => {
+      return request(httpServer)
+        .post('/companies/c03843c5-1913-429f-9c46-574ecf64737f/provision')
+        .expect(404);
+    });
+
+    it('retorna 400 para UUID invalido', () => {
+      return request(httpServer)
+        .post('/companies/not-a-uuid/provision')
+        .expect(400);
+    });
+
+    it('reprovisiona uma empresa ativa de forma idempotente', () => {
+      return request(httpServer)
+        .post('/companies')
+        .send({ name: 'Provision Retry', slug: 'provision-retry' })
+        .expect(201)
+        .then((res) => {
+          const id = (res.body as { id: string }).id;
+          return request(httpServer)
+            .post(`/companies/${id}/provision`)
+            .expect(200)
+            .expect((retry) => {
+              expect((retry.body as { status: string }).status).toBe('ACTIVE');
+            });
+        });
     });
   });
 

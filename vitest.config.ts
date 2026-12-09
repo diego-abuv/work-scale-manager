@@ -13,6 +13,7 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
       include: [
+        'src/config/**/*.ts',
         'src/modules/**/domain/**/*.ts',
         'src/modules/**/application/**/*.ts',
         'src/modules/**/infrastructure/**/*.ts',

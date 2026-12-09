@@ -7,14 +7,18 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
 ## Status
 
 - **Fase 1 (fundação):** concluída.
-- **Fase 2 (schema + fundação multi-tenant):** em andamento.
-  - Pronto: schemas Prisma global/tenant, `PrismaService` global, `TenantContext`
-    com `AsyncLocalStorage`, logger centralizado, deploy com nginx/TLS, cobertura
-    com `include` explícito, E2E com PostgreSQL real e módulo `companies`
-    refatorado com entidade rica + use cases + mappers.
-  - Pendente: modelos/migrações do schema tenant, auth JWT/RBAC,
-    `TenantInterceptor`, `TenantPrismaService` e provisionamento de empresas com
-    `Company.status` + ledger de migrations.
+- **Fase 2 (schema + fundação multi-tenant):** concluída.
+  - Pronto: schemas Prisma global/tenant com modelos do MVP e migrations,
+    `PrismaService` global, `TenantContext` com `AsyncLocalStorage`,
+    `TenantPrismaService` com cache LRU (máx. 100 clients, `$disconnect()` ao
+    evictar e no shutdown), validação de env, logger centralizado, deploy com
+    nginx/TLS, cobertura com `include` explícito, E2E com PostgreSQL real,
+    módulo `companies` refatorado e provisionamento de tenant com ledger de
+    migrations.
+  - Pendente (Fase 2.1): auth JWT/RBAC, `TenantInterceptor` e proteção dos
+    endpoints. O `TenantPrismaService` já existe, mas ainda não tem consumidor:
+    nenhum módulo o injeta, porque falta o interceptor que popule o
+    `TenantContext` a partir do JWT.
 
 O escopo completo e o contexto legal estão em [`docs/SCOPE.md`](docs/SCOPE.md).
 
@@ -71,20 +75,31 @@ A API sobe em `http://localhost:3500`. O Swagger fica em
 docker compose up -d --build
 ```
 
-Em desenvolvimento o nginx usa HTTP na porta 80 (`nginx/nginx.http.conf`).
-O fluxo de produção com TLS está em [`docs/DEPLOY.md`](docs/DEPLOY.md).
+Em desenvolvimento o nginx usa HTTP na porta 80 (`nginx/nginx.http.conf`);
+a API fica em `http://localhost` e o Swagger em `http://localhost/api/docs`.
+
+Para testar **HTTPS local com certificado autoassinado**, o **primeiro boot em
+produção (bootstrap + Certbot)** e a **subida com TLS**, siga o passo a passo da
+seção [Como subir a aplicação com Docker](docs/DEPLOY.md#6-como-subir-a-aplicação-com-docker)
+em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Endpoints atuais
 
-| Método   | Rota                    | Descrição              |
-| -------- | ----------------------- | ---------------------- |
-| `GET`    | `/health`               | Health check           |
-| `GET`    | `/companies`            | Lista empresas         |
-| `POST`   | `/companies`            | Cria empresa           |
-| `GET`    | `/companies/:id`        | Busca empresa por ID   |
-| `GET`    | `/companies/slug/:slug` | Busca empresa por slug |
-| `PATCH`  | `/companies/:id`        | Atualiza empresa       |
-| `DELETE` | `/companies/:id`        | Remove empresa         |
+| Método   | Rota                       | Descrição                           |
+| -------- | -------------------------- | ----------------------------------- |
+| `GET`    | `/health`                  | Health check                        |
+| `GET`    | `/companies`               | Lista empresas                      |
+| `POST`   | `/companies`               | Cria empresa e provisiona o tenant  |
+| `GET`    | `/companies/:id`           | Busca empresa por ID                |
+| `GET`    | `/companies/slug/:slug`    | Busca empresa por slug              |
+| `POST`   | `/companies/:id/provision` | Reprovisiona o tenant (idempotente) |
+| `PATCH`  | `/companies/:id`           | Atualiza empresa                    |
+| `DELETE` | `/companies/:id`           | Remove empresa                      |
+
+`POST /companies` executa o provisionamento síncrono: cria a empresa como
+`PENDING`, cria o schema `tenant_<uuid_sem_hifens>`, aplica as migrations do
+tenant e responde `ACTIVE`. Em falha, a empresa fica `FAILED` e a resposta é
+`503`; o retry pode ser feito por `POST /companies/:id/provision`.
 
 ## Scripts
 
@@ -117,3 +132,4 @@ npm run prisma:migrate:tenant
 - [`docs/SCOPE.md`](docs/SCOPE.md) — escopo, decisões e fases.
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — deploy, TLS, nginx e certificados.
 - [`AGENTS.md`](AGENTS.md) — convenções para colaboradores e agentes.
+- [`docs/postman/WorkScaleManager.postman_collection.json`](docs/postman/WorkScaleManager.postman_collection.json) — coleção Postman (Health e Companies, fluxo principal e casos de erro), com ambiente em [`docs/postman/WorkScaleManager.postman_environment.json`](docs/postman/WorkScaleManager.postman_environment.json).

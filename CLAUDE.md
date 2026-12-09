@@ -9,7 +9,7 @@ comandos e arquitetura vive em `AGENTS.md` — leia-o como fonte principal.
 
 - API NestJS (ESM, Node v24) para gestão de escalas de trabalho, multi-tenant
   (schema `tenant_` + UUID sem hífens), público B2B (empresas/RH).
-- Stack: NestJS · Prisma · PostgreSQL · JWT/RBAC · class-validator · Swagger · Vitest.
+- Stack: NestJS · Prisma · PostgreSQL · JWT/RBAC (planejado) · class-validator · Swagger · Vitest.
 - Arquitetura: Clean Architecture (`domain` / `application` / `infrastructure` / `presentation`),
   com use cases separados e mappers explícitos.
 - E2E usa PostgreSQL real (`workscale_test`); unitários rodam sem banco.
