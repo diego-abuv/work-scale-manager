@@ -79,7 +79,10 @@ Convenções:
 - `Company` é dado global; não aplicar `TenantContext` no módulo `companies`.
 - `TenantContext` (AsyncLocalStorage) guarda `companyId`, não o nome do schema.
   Ainda não tem produtor: falta auth JWT/RBAC e `TenantInterceptor`.
-- Ainda não existem `TenantPrismaService` nem auth/`User`; o schema tenant e o
+- `TenantPrismaService` já existe
+  (`src/infra/prisma/tenant-prisma.service.ts`, registrado/exportado no
+  `PrismaModule`); ainda não existe auth (JWT/RBAC) nem módulo de `User` — o
+  modelo `User` já existe no schema tenant. O schema tenant e o
   provisionamento já existem.
 - Nome do schema: `tenant_` + UUID **sem hífens** (39 chars), sempre derivado de
   UUID validado por `TenantSchema`. Nunca use `slug` como nome de schema.
@@ -93,8 +96,10 @@ Convenções:
   checksum e rollback atômico. Migration não transacional é proibida.
 - O runner lê `prisma/tenant/migrations` em runtime; o Dockerfile copia esse
   diretório para a imagem de produção.
-- `TenantPrismaService` devolverá um client por tenant
-  (`PrismaPg(..., { schema })`) com cache LRU e `$disconnect()` ao evictar.
+- `TenantPrismaService` devolve um client por tenant
+  (`PrismaPg(..., { schema })`) com cache LRU (máx. 100 clients) e
+  `$disconnect()` ao evictar e no shutdown do módulo. Ainda sem consumidor:
+  falta o `TenantInterceptor` para popular o `TenantContext`.
 - `prisma7.tenant.config.ts` monta a URL com `new URL()` + `searchParams`, nunca
   concatenando `?schema=`.
 
