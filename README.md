@@ -9,12 +9,16 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
 - **Fase 1 (fundação):** concluída.
 - **Fase 2 (schema + fundação multi-tenant):** concluída.
   - Pronto: schemas Prisma global/tenant com modelos do MVP e migrations,
-    `PrismaService` global, `TenantContext` com `AsyncLocalStorage`, validação de
-    env, logger centralizado, deploy com nginx/TLS, cobertura com `include`
-    explícito, E2E com PostgreSQL real, módulo `companies` refatorado e
-    provisionamento de tenant com ledger de migrations.
-  - Pendente (Fase 2.1): auth JWT/RBAC, `TenantPrismaService`,
-    `TenantInterceptor` e proteção dos endpoints.
+    `PrismaService` global, `TenantContext` com `AsyncLocalStorage`,
+    `TenantPrismaService` com cache LRU (máx. 100 clients, `$disconnect()` ao
+    evictar e no shutdown), validação de env, logger centralizado, deploy com
+    nginx/TLS, cobertura com `include` explícito, E2E com PostgreSQL real,
+    módulo `companies` refatorado e provisionamento de tenant com ledger de
+    migrations.
+  - Pendente (Fase 2.1): auth JWT/RBAC, `TenantInterceptor` e proteção dos
+    endpoints. O `TenantPrismaService` já existe, mas ainda não tem consumidor:
+    nenhum módulo o injeta, porque falta o interceptor que popule o
+    `TenantContext` a partir do JWT.
 
 O escopo completo e o contexto legal estão em [`docs/SCOPE.md`](docs/SCOPE.md).
 
@@ -128,3 +132,4 @@ npm run prisma:migrate:tenant
 - [`docs/SCOPE.md`](docs/SCOPE.md) — escopo, decisões e fases.
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — deploy, TLS, nginx e certificados.
 - [`AGENTS.md`](AGENTS.md) — convenções para colaboradores e agentes.
+- [`docs/postman/WorkScaleManager.postman_collection.json`](docs/postman/WorkScaleManager.postman_collection.json) — coleção Postman (Health e Companies, fluxo principal e casos de erro), com ambiente em [`docs/postman/WorkScaleManager.postman_environment.json`](docs/postman/WorkScaleManager.postman_environment.json).

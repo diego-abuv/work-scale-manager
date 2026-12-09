@@ -355,6 +355,8 @@ content-type: application/json
 
 Passo 5 — Postman:
 
+- Coleção e ambiente: `docs/postman/WorkScaleManager.postman_collection.json`
+  e `docs/postman/WorkScaleManager.postman_environment.json`.
 - Use `https://localhost/health` (porta implícita **443**, nunca `:3500`).
 - O Postman valida SSL por padrão e recusa o certificado autoassinado. Escolha
   uma das opções:

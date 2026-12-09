@@ -83,9 +83,16 @@ new PrismaPg(
 new PrismaClient({ adapter });
 ```
 
-- Um `TenantPrismaService` resolve o client por tenant.
-- Clients ficam em um **cache LRU** (chave = `tenant_<uuid_sem_hifens>`); ao
-  evictar, chama `$disconnect()` para liberar o pool.
+- Um `TenantPrismaService` (`src/infra/prisma/tenant-prisma.service.ts`,
+  registrado e exportado no `PrismaModule`) resolve o client por tenant: o
+  getter `client` lê o `companyId` do `TenantContext` e deriva o schema com
+  `TenantSchema`. Sem contexto ativo ele lança erro; UUID inválido é rejeitado
+  antes de criar qualquer client.
+- Clients ficam em um **cache LRU** (chave = `tenant_<uuid_sem_hifens>`,
+  máximo de 100 clients — `MAX_TENANT_PRISMA_CLIENTS`); ao evictar, chama
+  `$disconnect()` para liberar o pool. No shutdown do módulo
+  (`onModuleDestroy`) o cache é limpo e os disconnects pendentes são
+  aguardados.
 - Chave sempre derivada de UUID validado, nunca de string crua.
 
 #### Fluxo de resolução de tenant
@@ -99,9 +106,10 @@ Request
 ```
 
 > Status atual: `TenantContext` existe como primitiva e guarda `companyId`.
-> `TenantSchema`, o runner de migrations e o provisionamento de empresas já
-> existem. `TenantInterceptor` e `TenantPrismaService` ainda não foram
-> implementados e dependem da auth JWT/RBAC.
+> `TenantSchema`, o runner de migrations, o provisionamento de empresas e o
+> `TenantPrismaService` já existem. O `TenantPrismaService` ainda não tem
+> consumidor: nenhum módulo o injeta, porque o `TenantInterceptor` ainda não
+> foi implementado e depende da auth JWT/RBAC para popular o `TenantContext`.
 
 #### Criação de nova empresa (provisionamento)
 
@@ -158,7 +166,7 @@ prisma/
 │   ├── schema.prisma        # Company (schema public)
 │   └── migrations/
 └── tenant/
-    ├── schema.prisma        # (planejado) User, Department, Employee, WorkSchedule, Shift, ShiftSwap
+    ├── schema.prisma        # User, Department, Employee, WorkSchedule, Shift, ShiftSwap
     └── migrations/
 prisma7.config.ts            # config GLOBAL
 prisma7.tenant.config.ts     # config TENANT (usado só p/ gerar migrações em dev)
@@ -417,15 +425,20 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 14. ✅ Ajustes: Dockerfile (gera os dois clients e copia migrações), ESLint no
     lugar do oxlint, `TENANT_MIGRATION_SCHEMA` no `.env`, nginx dev/prod e
     bootstrap de TLS.
+15. ✅ `TenantPrismaService` com cache LRU (máx. 100 clients), `$disconnect()`
+    ao evictar e no shutdown, registrado/exportado no `PrismaModule`, com
+    testes unitários (contexto ausente, UUID inválido, reuso por tenant,
+    evicção LRU e destroy). Ainda sem consumidor: depende do
+    `TenantInterceptor` (Fase 2.1) para popular o `TenantContext`.
 
 ### Fase 2.1 (próxima) — Auth + runtime multi-tenant
 
-Depende de tenant provisionável e `TenantPrismaService`.
+Depende de tenant provisionável; o `TenantPrismaService` já existe e passa a
+ser consumido quando o `TenantInterceptor` popular o `TenantContext`.
 
-1. `TenantPrismaService` com cache LRU e `$disconnect()`.
-2. Auth JWT/RBAC + `User` dentro do tenant + login resolvendo o tenant.
-3. `TenantInterceptor` populando `TenantContext` com `companyId`.
-4. Proteção dos endpoints globais (admin) e de tenant.
+1. Auth JWT/RBAC + `User` dentro do tenant + login resolvendo o tenant.
+2. `TenantInterceptor` populando `TenantContext` com `companyId`.
+3. Proteção dos endpoints globais (admin) e de tenant.
 
 ---
 
@@ -444,7 +457,7 @@ P2  ✅ modelos + primeira migration do schema tenant
 P2  ✅ config/env.validation.ts
 P2  ✅ TenantSchema + runner de migrations (ledger/transação/lock)
 P2  ✅ provision-company.use-case + Company.status + testes com banco real
-2.1 ⏳ TenantPrismaService (LRU) + testes
+P2  ✅ TenantPrismaService (LRU) + testes
 2.1 ⏳ Auth JWT/RBAC + User no tenant + login
 2.1 ⏳ TenantInterceptor + proteção de endpoints
 ```
