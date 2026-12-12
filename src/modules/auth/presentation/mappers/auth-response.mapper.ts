@@ -13,6 +13,7 @@ export function toUserResponse(user: User): UserResponseDto {
   response.email = user.email;
   response.role = user.role;
   response.employeeId = user.employeeId;
+  response.isActive = user.isActive;
   response.createdAt = user.createdAt;
   response.updatedAt = user.updatedAt;
   return response;

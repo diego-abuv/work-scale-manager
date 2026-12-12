@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InvalidTenantSchemaError } from '../../../shared/tenant/tenant.errors.js';
@@ -12,6 +13,8 @@ import {
   RefreshTokenInvalidUserIdError,
   RefreshTokenRevokedError,
   UserEmailTakenError,
+  UserEmployeeNotFoundError,
+  UserNotFoundError,
   UserInvalidEmailError,
   UserInvalidPasswordError,
   UserInvalidPasswordHashError,
@@ -27,6 +30,12 @@ export function mapAuthError(error: unknown): never {
     error instanceof RefreshTokenRevokedError
   ) {
     throw new UnauthorizedException(error.message);
+  }
+  if (error instanceof UserNotFoundError) {
+    throw new NotFoundException(error.message);
+  }
+  if (error instanceof UserEmployeeNotFoundError) {
+    throw new BadRequestException(error.message);
   }
   if (error instanceof UserEmailTakenError) {
     throw new ConflictException('Email already in use');

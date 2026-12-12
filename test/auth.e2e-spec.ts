@@ -224,6 +224,72 @@ describe('Auth (e2e)', () => {
     expect(token).toBeTruthy();
   });
 
+  it('lets ADMIN and HR list users, but not EMPLOYEE', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    await seedUser(
+      tenantPrisma,
+      companyId,
+      'admin@acme.com',
+      'secret123',
+      'ADMIN',
+    );
+    await seedUser(tenantPrisma, companyId, 'hr@acme.com', 'secret123', 'HR');
+    await seedUser(
+      tenantPrisma,
+      companyId,
+      'emp@acme.com',
+      'secret123',
+      'EMPLOYEE',
+    );
+
+    const adminToken = await login(
+      httpServer,
+      companyId,
+      'admin@acme.com',
+      'secret123',
+    );
+    const list = await request(httpServer)
+      .get('/auth/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    const users = list.body as Array<Record<string, unknown>>;
+    expect(users).toHaveLength(3);
+    expect(users.map((user) => user.email).sort()).toEqual([
+      'admin@acme.com',
+      'emp@acme.com',
+      'hr@acme.com',
+    ]);
+    for (const user of users) {
+      expect(user).not.toHaveProperty('passwordHash');
+      expect(user.isActive).toBe(true);
+    }
+
+    const hrToken = await login(
+      httpServer,
+      companyId,
+      'hr@acme.com',
+      'secret123',
+    );
+    await request(httpServer)
+      .get('/auth/users')
+      .set('Authorization', `Bearer ${hrToken}`)
+      .expect(200);
+
+    const empToken = await login(
+      httpServer,
+      companyId,
+      'emp@acme.com',
+      'secret123',
+    );
+    await request(httpServer)
+      .get('/auth/users')
+      .set('Authorization', `Bearer ${empToken}`)
+      .expect(403);
+
+    await request(httpServer).get('/auth/users').expect(401);
+  });
+
   it('forbids user creation for HR and for unauthenticated requests', async () => {
     const companyId = await createCompany(httpServer, 'acme');
     await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');

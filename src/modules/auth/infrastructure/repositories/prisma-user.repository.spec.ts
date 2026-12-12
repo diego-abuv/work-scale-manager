@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Prisma } from '../../../../generated/prisma-tenant/index.js';
+import {
+  UserEmailTakenError,
+  UserEmployeeNotFoundError,
+} from '../../domain/errors/auth.errors.js';
 import type { User as PrismaUser } from '../../../../generated/prisma-tenant/index.js';
 import type { TenantPrismaService } from '../../../../infra/prisma/tenant-prisma.service.js';
 import { User } from '../../domain/user.entity.js';
@@ -19,6 +24,7 @@ function createRecord(): PrismaUser {
 function createRepository() {
   const userClient = {
     findUnique: vi.fn(),
+    findMany: vi.fn(),
     create: vi.fn(),
   };
   const tenantPrisma = {
@@ -71,6 +77,19 @@ describe('PrismaUserRepository', () => {
     });
   });
 
+  it('lists users ordered by createdAt desc', async () => {
+    const { repo, userClient } = createRepository();
+    vi.mocked(userClient.findMany).mockResolvedValue([createRecord()]);
+
+    const result = await repo.findAll();
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.isActive).toBe(true);
+    expect(userClient.findMany).toHaveBeenCalledWith({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  });
+
   it('creates a user in the tenant schema', async () => {
     const { repo, userClient } = createRepository();
     vi.mocked(userClient.create).mockResolvedValue(createRecord());
@@ -87,5 +106,33 @@ describe('PrismaUserRepository', () => {
         employeeId: null,
       },
     });
+  });
+
+  it('maps P2002 to UserEmailTakenError on create', async () => {
+    const { repo, userClient } = createRepository();
+    vi.mocked(userClient.create).mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('database error', {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+      }),
+    );
+
+    await expect(repo.create(createUser())).rejects.toThrow(
+      UserEmailTakenError,
+    );
+  });
+
+  it('maps P2003 to UserEmployeeNotFoundError on create', async () => {
+    const { repo, userClient } = createRepository();
+    vi.mocked(userClient.create).mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('database error', {
+        code: 'P2003',
+        clientVersion: '7.10.1',
+      }),
+    );
+
+    await expect(repo.create(createUser())).rejects.toThrow(
+      UserEmployeeNotFoundError,
+    );
   });
 });

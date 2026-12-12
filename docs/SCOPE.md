@@ -346,6 +346,7 @@ evolução futura.
 | `POST /auth/logout` | JWT + `TenantInterceptor`                                                |
 | `GET /auth/me`      | JWT + `TenantInterceptor`                                                |
 | `POST /auth/users`  | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`                       |
+| `GET /auth/users`   | JWT + `RolesGuard` (`ADMIN`/`HR`) + `TenantInterceptor`                  |
 | `/companies` (todas)| Chave de admin global (`x-admin-key` = `ADMIN_API_KEY`)                  |
 
 O admin global não é um usuário de tenant: é o operador da plataforma,

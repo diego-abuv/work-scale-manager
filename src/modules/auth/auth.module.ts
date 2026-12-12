@@ -6,6 +6,7 @@ import { PrismaModule } from '../../infra/prisma/prisma.module.js';
 import { TenantInterceptor } from '../../shared/interceptors/tenant.interceptor.js';
 import { LogInterceptor } from '../../shared/logger/logger.interceptor.js';
 import { CreateUserUseCase } from './application/use-cases/create-user.use-case.js';
+import { ListUsersUseCase } from './application/use-cases/list-users.use-case.js';
 import { LoginUseCase } from './application/use-cases/login.use-case.js';
 import { LogoutUseCase } from './application/use-cases/logout.use-case.js';
 import { RefreshTokenUseCase } from './application/use-cases/refresh-token.use-case.js';
@@ -50,6 +51,7 @@ import { AuthController } from './presentation/auth.controller.js';
     JwtStrategy,
     LoginUseCase,
     CreateUserUseCase,
+    ListUsersUseCase,
     RefreshTokenUseCase,
     LogoutUseCase,
     SeedAdminUseCase,

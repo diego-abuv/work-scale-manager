@@ -48,6 +48,7 @@ function createMocks() {
   const userRepo: IUserRepository = {
     findByEmail: vi.fn(),
     findById: vi.fn(),
+    findAll: vi.fn(),
     create: vi.fn(),
   };
   const issuer: ITokenIssuer = { sign: vi.fn() };

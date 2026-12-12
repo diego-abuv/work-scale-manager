@@ -27,6 +27,7 @@ import { RolesGuard } from '../../../shared/guards/roles.guard.js';
 import { TenantInterceptor } from '../../../shared/interceptors/tenant.interceptor.js';
 import { LogInterceptor } from '../../../shared/logger/logger.interceptor.js';
 import { CreateUserUseCase } from '../application/use-cases/create-user.use-case.js';
+import { ListUsersUseCase } from '../application/use-cases/list-users.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
 import { RefreshTokenUseCase } from '../application/use-cases/refresh-token.use-case.js';
@@ -53,6 +54,7 @@ export class AuthController {
   constructor(
     private readonly loginUseCase: LoginUseCase,
     private readonly createUserUseCase: CreateUserUseCase,
+    private readonly listUsersUseCase: ListUsersUseCase,
     private readonly refreshTokenUseCase: RefreshTokenUseCase,
     private readonly logoutUseCase: LogoutUseCase,
     private readonly configService: ConfigService,
@@ -162,6 +164,31 @@ export class AuthController {
       });
 
       return toUserResponse(user);
+    } catch (error) {
+      mapAuthError(error);
+    }
+  }
+
+  @Get('users')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseInterceptors(TenantInterceptor)
+  @Roles('ADMIN', 'HR')
+  @ApiOperation({ summary: 'Listar usuarios do tenant (ADMIN/HR)' })
+  @ApiResponse({ status: 200, description: 'Usuarios do tenant' })
+  @ApiResponse({ status: 401, description: 'Nao autenticado' })
+  @ApiResponse({ status: 403, description: 'Sem permissao' })
+  async listUsers(
+    @CurrentTenant() companyId: string | undefined,
+  ): Promise<UserResponseDto[]> {
+    if (!companyId) {
+      throw new UnauthorizedException('Tenant not resolved');
+    }
+
+    try {
+      const users = await this.listUsersUseCase.execute({ companyId });
+
+      return users.map(toUserResponse);
     } catch (error) {
       mapAuthError(error);
     }

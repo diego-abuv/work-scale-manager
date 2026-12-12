@@ -28,6 +28,7 @@ function createMocks() {
   const repo: IUserRepository = {
     findByEmail: vi.fn(),
     findById: vi.fn(),
+    findAll: vi.fn(),
     create: vi.fn(),
   };
   const hasher: IPasswordHasher = { hash: vi.fn(), compare: vi.fn() };

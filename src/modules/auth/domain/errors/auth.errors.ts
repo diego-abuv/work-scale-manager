@@ -12,6 +12,20 @@ export class UserEmailTakenError extends Error {
   }
 }
 
+export class UserNotFoundError extends Error {
+  constructor() {
+    super('User not found');
+    this.name = 'UserNotFoundError';
+  }
+}
+
+export class UserEmployeeNotFoundError extends Error {
+  constructor() {
+    super('Employee not found');
+    this.name = 'UserEmployeeNotFoundError';
+  }
+}
+
 export class UserInvalidEmailError extends Error {
   constructor() {
     super('User email must be a valid email address');

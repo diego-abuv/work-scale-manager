@@ -26,6 +26,7 @@ function createMocks() {
   const repo: IUserRepository = {
     findByEmail: vi.fn(),
     findById: vi.fn(),
+    findAll: vi.fn(),
     create: vi.fn(),
   };
   return { createUserUseCase, repo };

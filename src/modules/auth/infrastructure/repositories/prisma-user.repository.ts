@@ -1,8 +1,24 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '../../../../generated/prisma-tenant/index.js';
 import { TenantPrismaService } from '../../../../infra/prisma/tenant-prisma.service.js';
+import {
+  UserEmailTakenError,
+  UserEmployeeNotFoundError,
+  UserNotFoundError,
+} from '../../domain/errors/auth.errors.js';
 import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { User } from '../../domain/user.entity.js';
 import { toDomain, toPersistence } from '../mappers/user.mapper.js';
+
+export function translateUserPrismaError(error: unknown): never {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === 'P2002') throw new UserEmailTakenError();
+    if (error.code === 'P2003') throw new UserEmployeeNotFoundError();
+    if (error.code === 'P2025') throw new UserNotFoundError();
+  }
+
+  throw error;
+}
 
 @Injectable()
 export class PrismaUserRepository implements IUserRepository {
@@ -24,11 +40,23 @@ export class PrismaUserRepository implements IUserRepository {
     return record ? toDomain(record) : null;
   }
 
-  async create(user: User): Promise<User> {
-    const created = await this.tenantPrisma.client.user.create({
-      data: toPersistence(user),
+  async findAll(): Promise<User[]> {
+    const records = await this.tenantPrisma.client.user.findMany({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
-    return toDomain(created);
+    return records.map(toDomain);
+  }
+
+  async create(user: User): Promise<User> {
+    try {
+      const created = await this.tenantPrisma.client.user.create({
+        data: toPersistence(user),
+      });
+
+      return toDomain(created);
+    } catch (error) {
+      translateUserPrismaError(error);
+    }
   }
 }

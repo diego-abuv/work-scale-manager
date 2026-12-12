@@ -18,6 +18,9 @@ export class UserResponseDto {
   })
   employeeId: string | null;
 
+  @ApiProperty({ example: true })
+  isActive: boolean;
+
   @ApiProperty({ example: '2026-01-01T10:00:00.000Z' })
   createdAt: Date;
 

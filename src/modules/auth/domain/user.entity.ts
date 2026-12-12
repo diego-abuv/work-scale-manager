@@ -17,6 +17,7 @@ export interface CreateUserProps {
   passwordHash: string;
   role: UserRole;
   employeeId?: string | null;
+  isActive?: boolean;
 }
 
 export interface ReconstituteUserProps extends CreateUserProps {
@@ -67,12 +68,14 @@ export class User {
   private _email: string;
   private _passwordHash: string;
   private _role: UserRole;
+  private _isActive: boolean;
 
   private constructor(props: ReconstituteUserProps) {
     this.id = props.id;
     this._email = props.email;
     this._passwordHash = props.passwordHash;
     this._role = props.role;
+    this._isActive = props.isActive ?? true;
     this.employeeId = props.employeeId ?? null;
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
@@ -87,6 +90,7 @@ export class User {
       passwordHash: normalizePasswordHash(props.passwordHash),
       role: normalizeRole(props.role),
       employeeId: props.employeeId ?? null,
+      isActive: props.isActive ?? true,
       createdAt: now,
       updatedAt: now,
     });
@@ -99,6 +103,7 @@ export class User {
       passwordHash: normalizePasswordHash(props.passwordHash),
       role: normalizeRole(props.role),
       employeeId: props.employeeId ?? null,
+      isActive: props.isActive ?? true,
       createdAt: props.createdAt,
       updatedAt: props.updatedAt,
     });
@@ -114,5 +119,21 @@ export class User {
 
   get role(): UserRole {
     return this._role;
+  }
+
+  get isActive(): boolean {
+    return this._isActive;
+  }
+
+  block(): void {
+    this._isActive = false;
+  }
+
+  unblock(): void {
+    this._isActive = true;
+  }
+
+  changePasswordHash(passwordHash: string): void {
+    this._passwordHash = normalizePasswordHash(passwordHash);
   }
 }
