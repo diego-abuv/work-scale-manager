@@ -246,6 +246,22 @@ export function validateEnv(
     1,
     86400,
   );
+  const refreshTokenCleanupIntervalHours = parseBoundedInteger(
+    config.REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS,
+    errors,
+    'REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS',
+    24,
+    0,
+    720,
+  );
+  const refreshTokenRetentionDays = parseBoundedInteger(
+    config.REFRESH_TOKEN_RETENTION_DAYS,
+    errors,
+    'REFRESH_TOKEN_RETENTION_DAYS',
+    30,
+    1,
+    3650,
+  );
   const tenantPoolMax = parseBoundedInteger(
     config.TENANT_POOL_MAX,
     errors,
@@ -283,6 +299,8 @@ export function validateEnv(
     AUTH_RATE_LIMIT_TTL_SECONDS: authRateLimitTtlSeconds,
     AUTO_REPROVISION_ON_BOOT: autoReprovisionOnBoot,
     TENANT_POOL_MAX: tenantPoolMax,
+    REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS: refreshTokenCleanupIntervalHours,
+    REFRESH_TOKEN_RETENTION_DAYS: refreshTokenRetentionDays,
     ...(tenantMigrationSchema === undefined
       ? {}
       : { TENANT_MIGRATION_SCHEMA: tenantMigrationSchema }),

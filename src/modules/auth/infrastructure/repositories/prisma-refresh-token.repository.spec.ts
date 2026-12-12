@@ -22,6 +22,7 @@ function createRepository() {
     create: vi.fn(),
     update: vi.fn(),
     updateMany: vi.fn(),
+    deleteMany: vi.fn(),
   };
   const transaction = vi.fn(
     async (callback: (tx: unknown) => Promise<unknown>) =>
@@ -134,5 +135,19 @@ describe('PrismaRefreshTokenRepository', () => {
     await expect(repo.rotate(current, createToken())).resolves.toBe(false);
 
     expect(refreshTokenClient.create).not.toHaveBeenCalled();
+  });
+
+  it('deletes expired or long-revoked tokens before the cutoff', async () => {
+    const { repo, refreshTokenClient } = createRepository();
+    const cutoff = new Date('2026-11-12T00:00:00.000Z');
+    vi.mocked(refreshTokenClient.deleteMany).mockResolvedValue({ count: 4 });
+
+    await expect(repo.deleteStale(cutoff)).resolves.toBe(4);
+
+    expect(refreshTokenClient.deleteMany).toHaveBeenCalledWith({
+      where: {
+        OR: [{ expiresAt: { lt: cutoff } }, { revokedAt: { lt: cutoff } }],
+      },
+    });
   });
 });

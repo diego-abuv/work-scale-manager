@@ -14,6 +14,7 @@ import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case.
 import { ListUsersUseCase } from './application/use-cases/list-users.use-case.js';
 import { LoginUseCase } from './application/use-cases/login.use-case.js';
 import { LogoutUseCase } from './application/use-cases/logout.use-case.js';
+import { RefreshTokenCleanupService } from './application/refresh-token-cleanup.service.js';
 import { RefreshTokenUseCase } from './application/use-cases/refresh-token.use-case.js';
 import { SeedAdminUseCase } from './application/use-cases/seed-admin.use-case.js';
 import { UnblockUserUseCase } from './application/use-cases/unblock-user.use-case.js';
@@ -87,6 +88,7 @@ import { AuthController } from './presentation/auth.controller.js';
     RefreshTokenUseCase,
     LogoutUseCase,
     SeedAdminUseCase,
+    RefreshTokenCleanupService,
     PrismaUserRepository,
     PrismaRefreshTokenRepository,
     BcryptPasswordHasher,

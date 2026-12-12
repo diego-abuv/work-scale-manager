@@ -52,6 +52,16 @@ export class PrismaRefreshTokenRepository implements IRefreshTokenRepository {
     });
   }
 
+  async deleteStale(cutoff: Date): Promise<number> {
+    const { count } = await this.tenantPrisma.client.refreshToken.deleteMany({
+      where: {
+        OR: [{ expiresAt: { lt: cutoff } }, { revokedAt: { lt: cutoff } }],
+      },
+    });
+
+    return count;
+  }
+
   async revokeAllForUser(userId: string): Promise<void> {
     await this.tenantPrisma.client.refreshToken.updateMany({
       where: { userId, revokedAt: null },

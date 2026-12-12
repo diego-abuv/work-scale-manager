@@ -46,6 +46,7 @@ function createMocks() {
     revoke: vi.fn(),
     revokeAllForUser: vi.fn(),
     rotate: vi.fn(),
+    deleteStale: vi.fn(),
   };
   const userRepo: IUserRepository = {
     findByEmail: vi.fn(),
