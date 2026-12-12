@@ -79,6 +79,9 @@
     "@prisma/engines@7.10.1": true
   },
   "overrides": {
-    "multer": "2.5.0"
+    "multer": "2.5.0",
+    "cross-spawn": "7.1.2",
+    "effect": "3.22.6",
+    "minimatch": "11.0.12"
   }
 }
