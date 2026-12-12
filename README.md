@@ -108,8 +108,8 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 | `DELETE` | `/companies/:id`           | Remove empresa                      |
 
 As rotas de `/companies` exigem o header `x-admin-key` com o valor de
-`ADMIN_API_KEY` (admin global/operador). As rotas de tenant (`/auth/me` e
-`/auth/users`) exigem JWT (`Authorization: Bearer <token>`); criar usuário
+`ADMIN_API_KEY` (admin global/operador). As rotas de tenant (`/auth/me`,
+`/auth/users` e `/auth/logout`) exigem JWT (`Authorization: Bearer <token>`); criar usuário
 exige `role: ADMIN`.
 
 `POST /auth/login` recebe `{ companyId, email, password }`: o `companyId` é
