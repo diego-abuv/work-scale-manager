@@ -10,6 +10,7 @@ import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { TenantSchema } from '../src/shared/tenant/tenant-schema.js';
 import { dropTenantSchemas } from './setup/tenant-schemas.js';
 
+const ADMIN_KEY = 'test-admin-key-1234';
 const MIGRATIONS_DIR = join(process.cwd(), 'prisma/tenant/migrations');
 
 function quoteIdentifier(identifier: string): string {
@@ -50,6 +51,7 @@ describe('Tenant provisioning (e2e)', () => {
   it('creates the tenant schema, tables and migration ledger', async () => {
     const response = await request(httpServer)
       .post('/companies')
+      .set('x-admin-key', ADMIN_KEY)
       .send({ name: 'Provisioned', slug: 'provisioned' })
       .expect(201);
 
@@ -105,6 +107,7 @@ describe('Tenant provisioning (e2e)', () => {
   it('is idempotent when provisioning is requested again', async () => {
     const response = await request(httpServer)
       .post('/companies')
+      .set('x-admin-key', ADMIN_KEY)
       .send({ name: 'Idempotent', slug: 'idempotent' })
       .expect(201);
     const id = (response.body as { id: string }).id;
@@ -120,6 +123,7 @@ describe('Tenant provisioning (e2e)', () => {
 
       await request(httpServer)
         .post(`/companies/${id}/provision`)
+        .set('x-admin-key', ADMIN_KEY)
         .expect(200)
         .expect((retry) => {
           expect((retry.body as { status: string }).status).toBe('ACTIVE');
@@ -139,10 +143,12 @@ describe('Tenant provisioning (e2e)', () => {
   it('creates isolated schemas for different companies', async () => {
     const first = await request(httpServer)
       .post('/companies')
+      .set('x-admin-key', ADMIN_KEY)
       .send({ name: 'First Tenant', slug: 'first-tenant' })
       .expect(201);
     const second = await request(httpServer)
       .post('/companies')
+      .set('x-admin-key', ADMIN_KEY)
       .send({ name: 'Second Tenant', slug: 'second-tenant' })
       .expect(201);
 

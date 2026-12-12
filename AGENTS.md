@@ -13,7 +13,7 @@ API NestJS (ESM) para gestão de escalas/jornada de trabalho, multi-tenant
 
 - Node.js v24, TypeScript, ESM (`"type": "module"`)
 - NestJS 12 · Prisma 7 · PostgreSQL
-- JWT + RBAC (planejado) · class-validator · Swagger · Vitest
+- JWT + RBAC · class-validator · Swagger · Vitest
 
 ## Comandos
 
@@ -78,12 +78,12 @@ Convenções:
   `prisma7.tenant.config.ts`.
 - `Company` é dado global; não aplicar `TenantContext` no módulo `companies`.
 - `TenantContext` (AsyncLocalStorage) guarda `companyId`, não o nome do schema.
-  Ainda não tem produtor: falta auth JWT/RBAC e `TenantInterceptor`.
+  Produtores: `TenantInterceptor` (a partir do JWT) e o `LoginUseCase` (a
+  partir do `companyId` do corpo do login).
 - `TenantPrismaService` já existe
   (`src/infra/prisma/tenant-prisma.service.ts`, registrado/exportado no
-  `PrismaModule`); ainda não existe auth (JWT/RBAC) nem módulo de `User` — o
-  modelo `User` já existe no schema tenant. O schema tenant e o
-  provisionamento já existem.
+  `PrismaModule`) e tem consumidor desde a Fase 2.1: o repositório de
+  usuários do tenant (`PrismaUserRepository`).
 - Nome do schema: `tenant_` + UUID **sem hífens** (39 chars), sempre derivado de
   UUID validado por `TenantSchema`. Nunca use `slug` como nome de schema.
 - `Company.status` (`PENDING`/`ACTIVE`/`FAILED`) + `provisionedAt` +
@@ -98,8 +98,12 @@ Convenções:
   diretório para a imagem de produção.
 - `TenantPrismaService` devolve um client por tenant
   (`PrismaPg(..., { schema })`) com cache LRU (máx. 100 clients) e
-  `$disconnect()` ao evictar e no shutdown do módulo. Ainda sem consumidor:
-  falta o `TenantInterceptor` para popular o `TenantContext`.
+  `$disconnect()` ao evictar e no shutdown do módulo.
+- Auth (Fase 2.1): `POST /auth/login` recebe `{ companyId, email, password }`
+  e emite JWT com `companyId` e `role`; `JwtAuthGuard` + `RolesGuard`
+  (`@Roles`) protegem as rotas de tenant; `/companies` exige o header
+  `x-admin-key` (`ADMIN_API_KEY`, admin global/operador). O primeiro ADMIN
+  de um tenant é criado direto no banco (seed pendente).
 - `prisma7.tenant.config.ts` monta a URL com `new URL()` + `searchParams`, nunca
   concatenando `?schema=`.
 

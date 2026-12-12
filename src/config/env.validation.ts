@@ -1,5 +1,9 @@
 const DEFAULT_PORT = 3500;
 const DEFAULT_NODE_ENV = 'development';
+const DEFAULT_JWT_EXPIRES_IN = '1h';
+const MIN_JWT_SECRET_LENGTH = 32;
+const MIN_ADMIN_API_KEY_LENGTH = 16;
+const JWT_EXPIRES_IN_PATTERN = /^\d+[smhd]$/;
 const NODE_ENVIRONMENTS = ['development', 'test', 'production'] as const;
 const SCHEMA_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -74,6 +78,45 @@ function parseNodeEnv(value: unknown, errors: string[]): string {
   return text;
 }
 
+function parseJwtSecret(value: unknown, errors: string[]): string | undefined {
+  const text = asString(value);
+  if (text === null || text.length < MIN_JWT_SECRET_LENGTH) {
+    errors.push(
+      `JWT_SECRET must be a string with at least ${MIN_JWT_SECRET_LENGTH} characters`,
+    );
+    return undefined;
+  }
+
+  return text;
+}
+
+function parseAdminApiKey(
+  value: unknown,
+  errors: string[],
+): string | undefined {
+  const text = asString(value);
+  if (text === null || text.length < MIN_ADMIN_API_KEY_LENGTH) {
+    errors.push(
+      `ADMIN_API_KEY must be a string with at least ${MIN_ADMIN_API_KEY_LENGTH} characters`,
+    );
+    return undefined;
+  }
+
+  return text;
+}
+
+function parseJwtExpiresIn(value: unknown, errors: string[]): string {
+  if (value === undefined) return DEFAULT_JWT_EXPIRES_IN;
+
+  const text = asString(value);
+  if (text === null || !JWT_EXPIRES_IN_PATTERN.test(text)) {
+    errors.push('JWT_EXPIRES_IN must be a duration like "15m", "1h" or "7d"');
+    return DEFAULT_JWT_EXPIRES_IN;
+  }
+
+  return text;
+}
+
 function parseTenantMigrationSchema(
   value: unknown,
   errors: string[],
@@ -110,6 +153,9 @@ export function validateEnv(
   const port = parsePort(config.PORT, errors);
   const trustProxy = parseTrustProxy(config.TRUST_PROXY, errors);
   const nodeEnv = parseNodeEnv(config.NODE_ENV, errors);
+  const jwtSecret = parseJwtSecret(config.JWT_SECRET, errors);
+  const adminApiKey = parseAdminApiKey(config.ADMIN_API_KEY, errors);
+  const jwtExpiresIn = parseJwtExpiresIn(config.JWT_EXPIRES_IN, errors);
   const tenantMigrationSchema = parseTenantMigrationSchema(
     config.TENANT_MIGRATION_SCHEMA,
     errors,
@@ -124,6 +170,9 @@ export function validateEnv(
     PORT: port,
     TRUST_PROXY: trustProxy,
     NODE_ENV: nodeEnv,
+    JWT_SECRET: jwtSecret,
+    ADMIN_API_KEY: adminApiKey,
+    JWT_EXPIRES_IN: jwtExpiresIn,
     ...(tenantMigrationSchema === undefined
       ? {}
       : { TENANT_MIGRATION_SCHEMA: tenantMigrationSchema }),

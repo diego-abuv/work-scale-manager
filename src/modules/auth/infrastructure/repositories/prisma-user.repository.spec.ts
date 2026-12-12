@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { User as PrismaUser } from '../../../../generated/prisma-tenant/index.js';
+import type { TenantPrismaService } from '../../../../infra/prisma/tenant-prisma.service.js';
+import { User } from '../../domain/user.entity.js';
+import { PrismaUserRepository } from './prisma-user.repository.js';
+
+function createRecord(): PrismaUser {
+  return {
+    id: 'd03843c5-1913-429f-9c46-574ecf64737f',
+    email: 'ana@acme.com',
+    passwordHash: 'hash',
+    role: 'HR',
+    employeeId: null,
+    createdAt: new Date('2026-01-01T10:00:00.000Z'),
+    updatedAt: new Date('2026-01-02T10:00:00.000Z'),
+  };
+}
+
+function createRepository() {
+  const userClient = {
+    findUnique: vi.fn(),
+    create: vi.fn(),
+  };
+  const tenantPrisma = {
+    client: { user: userClient },
+  } as unknown as TenantPrismaService;
+  return {
+    repo: new PrismaUserRepository(tenantPrisma),
+    userClient,
+  };
+}
+
+function createUser(): User {
+  return User.reconstitute({
+    ...createRecord(),
+    createdAt: new Date('2026-01-01T10:00:00.000Z'),
+    updatedAt: new Date('2026-01-02T10:00:00.000Z'),
+  });
+}
+
+describe('PrismaUserRepository', () => {
+  it('finds a user by email in the tenant schema', async () => {
+    const { repo, userClient } = createRepository();
+    vi.mocked(userClient.findUnique).mockResolvedValue(createRecord());
+
+    const found = await repo.findByEmail('ana@acme.com');
+
+    expect(found).toBeInstanceOf(User);
+    expect(found?.email).toBe('ana@acme.com');
+    expect(userClient.findUnique).toHaveBeenCalledWith({
+      where: { email: 'ana@acme.com' },
+    });
+  });
+
+  it('returns null when the email is not found', async () => {
+    const { repo, userClient } = createRepository();
+    vi.mocked(userClient.findUnique).mockResolvedValue(null);
+
+    await expect(repo.findByEmail('nobody@acme.com')).resolves.toBeNull();
+  });
+
+  it('finds a user by id', async () => {
+    const { repo, userClient } = createRepository();
+    vi.mocked(userClient.findUnique).mockResolvedValue(createRecord());
+
+    const found = await repo.findById('d03843c5-1913-429f-9c46-574ecf64737f');
+
+    expect(found?.id).toBe('d03843c5-1913-429f-9c46-574ecf64737f');
+    expect(userClient.findUnique).toHaveBeenCalledWith({
+      where: { id: 'd03843c5-1913-429f-9c46-574ecf64737f' },
+    });
+  });
+
+  it('creates a user in the tenant schema', async () => {
+    const { repo, userClient } = createRepository();
+    vi.mocked(userClient.create).mockResolvedValue(createRecord());
+
+    const created = await repo.create(createUser());
+
+    expect(created).toBeInstanceOf(User);
+    expect(userClient.create).toHaveBeenCalledWith({
+      data: {
+        id: 'd03843c5-1913-429f-9c46-574ecf64737f',
+        email: 'ana@acme.com',
+        passwordHash: 'hash',
+        role: 'HR',
+        employeeId: null,
+      },
+    });
+  });
+});

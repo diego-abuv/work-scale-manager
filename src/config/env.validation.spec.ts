@@ -3,27 +3,39 @@ import { validateEnv } from './env.validation.js';
 
 const VALID_DATABASE_URL =
   'postgresql://workscale:secret@localhost:5432/workscale';
+const VALID_JWT_SECRET = 'a'.repeat(32);
+const VALID_ADMIN_API_KEY = 'b'.repeat(16);
+
+function validConfig(): Record<string, unknown> {
+  return {
+    DATABASE_URL: VALID_DATABASE_URL,
+    JWT_SECRET: VALID_JWT_SECRET,
+    ADMIN_API_KEY: VALID_ADMIN_API_KEY,
+  };
+}
 
 describe('validateEnv', () => {
   it('returns parsed values with defaults', () => {
-    const result = validateEnv({ DATABASE_URL: VALID_DATABASE_URL });
+    const result = validateEnv(validConfig());
 
     expect(result).toMatchObject({
       DATABASE_URL: VALID_DATABASE_URL,
       PORT: 3500,
       TRUST_PROXY: false,
       NODE_ENV: 'development',
+      JWT_EXPIRES_IN: '1h',
     });
     expect(result.TENANT_MIGRATION_SCHEMA).toBeUndefined();
   });
 
   it('parses provided values', () => {
     const result = validateEnv({
-      DATABASE_URL: VALID_DATABASE_URL,
+      ...validConfig(),
       PORT: '8080',
       TRUST_PROXY: 'true',
       NODE_ENV: 'production',
       TENANT_MIGRATION_SCHEMA: 'tenant_dev',
+      JWT_EXPIRES_IN: '15m',
     });
 
     expect(result).toMatchObject({
@@ -31,13 +43,56 @@ describe('validateEnv', () => {
       TRUST_PROXY: true,
       NODE_ENV: 'production',
       TENANT_MIGRATION_SCHEMA: 'tenant_dev',
+      JWT_EXPIRES_IN: '15m',
     });
   });
 
   it('accepts postgres protocol', () => {
     expect(() =>
-      validateEnv({ DATABASE_URL: 'postgres://localhost:5432/workscale' }),
+      validateEnv({
+        DATABASE_URL: 'postgres://localhost:5432/workscale',
+        JWT_SECRET: VALID_JWT_SECRET,
+        ADMIN_API_KEY: VALID_ADMIN_API_KEY,
+      }),
     ).not.toThrow();
+  });
+
+  it('requires JWT_SECRET with at least 32 characters', () => {
+    expect(() => validateEnv({ DATABASE_URL: VALID_DATABASE_URL })).toThrow(
+      /JWT_SECRET/,
+    );
+    expect(() =>
+      validateEnv({
+        DATABASE_URL: VALID_DATABASE_URL,
+        JWT_SECRET: 'short',
+        ADMIN_API_KEY: VALID_ADMIN_API_KEY,
+      }),
+    ).toThrow(/JWT_SECRET/);
+  });
+
+  it('requires ADMIN_API_KEY with at least 16 characters', () => {
+    expect(() =>
+      validateEnv({
+        DATABASE_URL: VALID_DATABASE_URL,
+        JWT_SECRET: VALID_JWT_SECRET,
+      }),
+    ).toThrow(/ADMIN_API_KEY/);
+    expect(() =>
+      validateEnv({
+        DATABASE_URL: VALID_DATABASE_URL,
+        JWT_SECRET: VALID_JWT_SECRET,
+        ADMIN_API_KEY: 'short',
+      }),
+    ).toThrow(/ADMIN_API_KEY/);
+  });
+
+  it('rejects invalid JWT_EXPIRES_IN', () => {
+    expect(() =>
+      validateEnv({ ...validConfig(), JWT_EXPIRES_IN: 'tomorrow' }),
+    ).toThrow(/JWT_EXPIRES_IN/);
+    expect(() =>
+      validateEnv({ ...validConfig(), JWT_EXPIRES_IN: '1' }),
+    ).toThrow(/JWT_EXPIRES_IN/);
   });
 
   it('requires DATABASE_URL', () => {

@@ -107,9 +107,10 @@ Request
 
 > Status atual: `TenantContext` existe como primitiva e guarda `companyId`.
 > `TenantSchema`, o runner de migrations, o provisionamento de empresas e o
-> `TenantPrismaService` já existem. O `TenantPrismaService` ainda não tem
-> consumidor: nenhum módulo o injeta, porque o `TenantInterceptor` ainda não
-> foi implementado e depende da auth JWT/RBAC para popular o `TenantContext`.
+> `TenantPrismaService` já existem. O `TenantPrismaService` tem consumidor
+> desde a Fase 2.1: o repositório de usuários do tenant (`PrismaUserRepository`)
+> e o `TenantInterceptor`, que popula o `TenantContext` com o `companyId` do
+> JWT validado.
 
 #### Criação de nova empresa (provisionamento)
 
@@ -265,6 +266,77 @@ Regra de dependência: `presentation -> application -> domain` e
   `DeleteCompanyUseCase` e use cases de leitura; não manter `CompanyService`
   como fonte paralela de regra.
 
+### 3.5 Autenticação e autorização (Fase 2.1)
+
+#### Login resolve o tenant pelo `companyId`
+
+`POST /auth/login` recebe `{ companyId, email, password }`. O `companyId` é
+o UUID da empresa, devolvido ao criar a empresa; ele é validado por
+`TenantSchema` e usado para abrir o `TenantContext` e buscar o usuário no
+schema daquele tenant. Não foi usado o `slug` para resolver o tenant: o slug
+é só um identificador amigável e poderia mudar, enquanto o UUID é estável e
+já é a chave do schema. Buscar o usuário em todos os tenants a partir só do
+e-mail foi descartado: exigiria varrer schemas e vazaria se o e-mail existia
+em outra empresa.
+
+O `LoginUseCase` executa dentro de `TenantContext.run({ companyId })` — é o
+único lugar que popula o contexto a partir do corpo da requisição, e não do
+JWT. Todas as demais rotas de tenant populam o contexto no
+`TenantInterceptor`, a partir do JWT já validado.
+
+#### JWT
+
+- Payload: `sub` (id do usuário), `companyId`, `email` e `role`
+  (`ADMIN`/`HR`/`EMPLOYEE`, enum `Role` do schema tenant).
+- Assinatura: `JWT_SECRET` (mín. 32 caracteres, obrigatório).
+- Expiração: `JWT_EXPIRES_IN` (padrão `1h`, formato `15m`/`1h`/`7d`).
+- Sem refresh token no MVP: o cliente faz login novamente ao expirar.
+- Senhas: `bcrypt` (10 rounds); a comparação usa o mesmo erro genérico para
+  e-mail desconhecido e senha errada, para não revelar se o e-mail existe.
+
+#### Guards, interceptor e decorators
+
+- `JwtAuthGuard` (`shared/guards`, `AuthGuard('jwt')` + `JwtStrategy`):
+  valida o Bearer token e coloca `{ userId, companyId, email, role }` em
+  `request.user`. Sem token ou com token inválido/expirado: 401.
+- `RolesGuard` (`shared/guards`, `@Roles('ADMIN', ...)`): lê os papéis
+  exigidos via `Reflector`; sem papéis declarados, libera; sem usuário
+  autenticado: 401; com papel insuficiente: 403.
+- `TenantInterceptor` (`shared/interceptors`): lê o `companyId` de
+  `request.user`, valida o UUID com `TenantSchema` e executa o handler dentro
+  de `TenantContext.run`. Sem `companyId` ou com UUID inválido: 401. A
+  inscrição do handler acontece dentro do `run`, para o contexto sobreviver
+  à assinatura do Observable.
+- `@CurrentTenant()` devolve o `companyId` do usuário autenticado (com
+  fallback para o `TenantContext`); `@CurrentUser()` devolve o usuário
+  autenticado; `@Roles(...)` declara os papéis exigidos na rota.
+
+#### Proteção das rotas
+
+| Rota                | Proteção                                                                 |
+| ------------------- | ------------------------------------------------------------------------ |
+| `GET /health`       | Pública                                                                  |
+| `POST /auth/login`  | Pública                                                                  |
+| `GET /auth/me`      | JWT + `TenantInterceptor`                                                |
+| `POST /auth/users`  | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`                       |
+| `/companies` (todas)| Chave de admin global (`x-admin-key` = `ADMIN_API_KEY`)                  |
+
+O admin global não é um usuário de tenant: é o operador da plataforma,
+autenticado por uma chave compartilhada (`ADMIN_API_KEY`, mín. 16
+caracteres, obrigatória). Tokens JWT de tenant nunca acessam `/companies`,
+e a chave de admin nunca acessa rotas de tenant. Essa separação existe
+porque não há tabela global de usuários — criar uma só para o operador
+seria escopo além do MVP.
+
+#### Bootstrap do primeiro ADMIN (pendente)
+
+`POST /auth/users` exige um ADMIN já autenticado, então o primeiro ADMIN de
+um tenant precisa ser criado direto no banco do tenant (insert na tabela
+`User` do schema, com `passwordHash` gerado por `bcrypt`). Um comando de
+seed/bootstrap para o primeiro ADMIN fica pendente; não foi criada uma rota
+pública de criação de usuário, para não abrir brecha de criação de ADMIN por
+qualquer um.
+
 ---
 
 ## 4. Escopo do MVP
@@ -338,6 +410,10 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 
 - `PORT` — porta da aplicação.
 - `DATABASE_URL` — conexão do Postgres.
+- `JWT_SECRET` — segredo de assinatura do JWT (mín. 32 caracteres, obrigatório).
+- `JWT_EXPIRES_IN` — tempo de vida do token (padrão `1h`, ex.: `15m`, `1h`, `7d`).
+- `ADMIN_API_KEY` — chave do admin global, enviada no header `x-admin-key`
+  nas rotas `/companies` (mín. 16 caracteres, obrigatória).
 - `TENANT_MIGRATION_SCHEMA` — schema alvo ao gerar migrações de tenant em dev
   (ex.: `tenant_dev`).
 - `TEST_DATABASE_URL` — banco isolado de E2E (`workscale_test`) no mesmo
@@ -431,14 +507,17 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
     evicção LRU e destroy). Ainda sem consumidor: depende do
     `TenantInterceptor` (Fase 2.1) para popular o `TenantContext`.
 
-### Fase 2.1 (próxima) — Auth + runtime multi-tenant
+### Fase 2.1 — Auth + runtime multi-tenant
 
-Depende de tenant provisionável; o `TenantPrismaService` já existe e passa a
-ser consumido quando o `TenantInterceptor` popular o `TenantContext`.
-
-1. Auth JWT/RBAC + `User` dentro do tenant + login resolvendo o tenant.
-2. `TenantInterceptor` populando `TenantContext` com `companyId`.
-3. Proteção dos endpoints globais (admin) e de tenant.
+1. ✅ Auth JWT/RBAC + `User` dentro do tenant + login resolvendo o tenant
+   (`POST /auth/login` com `companyId` + e-mail + senha; JWT com `companyId`
+   e `role`; senha com `bcrypt`).
+2. ✅ `TenantInterceptor` populando `TenantContext` com `companyId`.
+3. ✅ Proteção dos endpoints globais (chave de admin em `/companies`) e de
+   tenant (JWT + `RolesGuard` em `/auth/users`, JWT em `/auth/me`).
+4. ✅ `TenantPrismaService` com consumidor (`PrismaUserRepository`).
+5. ⏳ Bootstrap do primeiro ADMIN do tenant (seed; hoje direto no banco).
+6. ⏳ Refresh token.
 
 ---
 
@@ -458,6 +537,7 @@ P2  ✅ config/env.validation.ts
 P2  ✅ TenantSchema + runner de migrations (ledger/transação/lock)
 P2  ✅ provision-company.use-case + Company.status + testes com banco real
 P2  ✅ TenantPrismaService (LRU) + testes
-2.1 ⏳ Auth JWT/RBAC + User no tenant + login
-2.1 ⏳ TenantInterceptor + proteção de endpoints
+2.1 ✅ Auth JWT/RBAC + User no tenant + login
+2.1 ✅ TenantInterceptor + proteção de endpoints
+2.1 ⏳ Bootstrap do primeiro ADMIN + refresh token
 ```

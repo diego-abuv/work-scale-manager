@@ -19,6 +19,16 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
     endpoints. O `TenantPrismaService` já existe, mas ainda não tem consumidor:
     nenhum módulo o injeta, porque falta o interceptor que popule o
     `TenantContext` a partir do JWT.
+- **Fase 2.1 (auth + runtime multi-tenant):** em andamento.
+  - Pronto: login resolvendo o tenant (`POST /auth/login` com `companyId` +
+    e-mail + senha), JWT com `companyId` e `role`, `JwtAuthGuard` + `RolesGuard`,
+    `TenantInterceptor` populando o `TenantContext`, `@CurrentTenant`/`@Roles`,
+    `TenantPrismaService` com consumidor (repositório de usuários do tenant),
+    criação de usuário por ADMIN (`POST /auth/users`), `GET /auth/me` e
+    proteção das rotas globais de empresas por chave de admin (`ADMIN_API_KEY`).
+  - Pendente: bootstrap do primeiro ADMIN do tenant (hoje criado direto no
+    banco; ver `docs/SCOPE.md`), refresh token e módulos de
+    departamentos/funcionários/escalas.
 
 O escopo completo e o contexto legal estão em [`docs/SCOPE.md`](docs/SCOPE.md).
 
@@ -26,7 +36,7 @@ O escopo completo e o contexto legal estão em [`docs/SCOPE.md`](docs/SCOPE.md).
 
 - Node.js 24 · TypeScript · ESM
 - NestJS 12 · Prisma 7 · PostgreSQL
-- JWT + RBAC (planejado) · class-validator · Swagger · Vitest
+- JWT + RBAC · class-validator · Swagger · Vitest
 - Docker Compose · nginx · Let's Encrypt
 
 ## Arquitetura
@@ -88,13 +98,27 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 | Método   | Rota                       | Descrição                           |
 | -------- | -------------------------- | ----------------------------------- |
 | `GET`    | `/health`                  | Health check                        |
-| `GET`    | `/companies`               | Lista empresas                      |
+| `POST`   | `/auth/login`              | Login no tenant (retorna JWT)       |
+| `GET`    | `/auth/me`                 | Usuário autenticado e tenant atual  |
+| `POST`   | `/auth/users`              | Criar usuário no tenant (ADMIN)     |
+| `GET`    | `/companies`               | Lista empresas (chave de admin)     |
 | `POST`   | `/companies`               | Cria empresa e provisiona o tenant  |
 | `GET`    | `/companies/:id`           | Busca empresa por ID                |
 | `GET`    | `/companies/slug/:slug`    | Busca empresa por slug              |
 | `POST`   | `/companies/:id/provision` | Reprovisiona o tenant (idempotente) |
 | `PATCH`  | `/companies/:id`           | Atualiza empresa                    |
 | `DELETE` | `/companies/:id`           | Remove empresa                      |
+
+As rotas de `/companies` exigem o header `x-admin-key` com o valor de
+`ADMIN_API_KEY` (admin global/operador). As rotas de tenant (`/auth/me` e
+`/auth/users`) exigem JWT (`Authorization: Bearer <token>`); criar usuário
+exige `role: ADMIN`.
+
+`POST /auth/login` recebe `{ companyId, email, password }`: o `companyId` é
+o UUID da empresa (devolvido ao criar a empresa) e resolve o tenant — o
+usuário pertence a uma única empresa e suas credenciais ficam no schema
+dela. O JWT emitido carrega `sub` (id do usuário), `companyId`, `email` e
+`role`, e expira em `JWT_EXPIRES_IN` (padrão `1h`).
 
 `POST /companies` executa o provisionamento síncrono: cria a empresa como
 `PENDING`, cria o schema `tenant_<uuid_sem_hifens>`, aplica as migrations do
