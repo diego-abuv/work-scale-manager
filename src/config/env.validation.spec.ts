@@ -25,6 +25,9 @@ describe('validateEnv', () => {
       NODE_ENV: 'development',
       JWT_EXPIRES_IN: '1h',
       JWT_REFRESH_EXPIRES_IN: '7d',
+      AUTH_LOGIN_RATE_LIMIT: 10,
+      AUTH_REFRESH_RATE_LIMIT: 30,
+      AUTH_RATE_LIMIT_TTL_SECONDS: 60,
     });
     expect(result.TENANT_MIGRATION_SCHEMA).toBeUndefined();
   });
@@ -160,6 +163,30 @@ describe('validateEnv', () => {
         TENANT_MIGRATION_SCHEMA: '1tenant',
       }),
     ).toThrow(/TENANT_MIGRATION_SCHEMA/);
+  });
+
+  it('parses auth rate limit settings and rejects invalid ones', () => {
+    expect(
+      validateEnv({
+        ...validConfig(),
+        AUTH_LOGIN_RATE_LIMIT: '5',
+        AUTH_REFRESH_RATE_LIMIT: '15',
+        AUTH_RATE_LIMIT_TTL_SECONDS: '120',
+      }),
+    ).toMatchObject({
+      AUTH_LOGIN_RATE_LIMIT: 5,
+      AUTH_REFRESH_RATE_LIMIT: 15,
+      AUTH_RATE_LIMIT_TTL_SECONDS: 120,
+    });
+    expect(() =>
+      validateEnv({ ...validConfig(), AUTH_LOGIN_RATE_LIMIT: '0' }),
+    ).toThrow(/AUTH_LOGIN_RATE_LIMIT/);
+    expect(() =>
+      validateEnv({ ...validConfig(), AUTH_REFRESH_RATE_LIMIT: 'many' }),
+    ).toThrow(/AUTH_REFRESH_RATE_LIMIT/);
+    expect(() =>
+      validateEnv({ ...validConfig(), AUTH_RATE_LIMIT_TTL_SECONDS: '-1' }),
+    ).toThrow(/AUTH_RATE_LIMIT_TTL_SECONDS/);
   });
 
   it('aggregates multiple errors', () => {

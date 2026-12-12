@@ -16,6 +16,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -74,10 +75,13 @@ export class AuthController {
   ) {}
 
   @Post('login')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ refresh: true })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login no tenant da empresa' })
   @ApiResponse({ status: 200, description: 'Token JWT emitido' })
   @ApiResponse({ status: 401, description: 'Credenciais invalidas' })
+  @ApiResponse({ status: 429, description: 'Muitas tentativas' })
   @UsePipes(new ValidationPipe({ transform: true }))
   async login(@Body() dto: LoginRequestDto): Promise<LoginResponseDto> {
     try {
@@ -98,10 +102,13 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ login: true })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Renovar o token com o refresh token' })
   @ApiResponse({ status: 200, description: 'Novos tokens emitidos' })
   @ApiResponse({ status: 401, description: 'Refresh token invalido' })
+  @ApiResponse({ status: 429, description: 'Muitas tentativas' })
   @UsePipes(new ValidationPipe({ transform: true }))
   async refresh(@Body() dto: RefreshRequestDto): Promise<LoginResponseDto> {
     try {

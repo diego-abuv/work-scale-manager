@@ -7,6 +7,9 @@ const MIN_ADMIN_API_KEY_LENGTH = 16;
 const JWT_EXPIRES_IN_PATTERN = /^\d+[smhd]$/;
 const NODE_ENVIRONMENTS = ['development', 'test', 'production'] as const;
 const SCHEMA_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/;
+const DEFAULT_AUTH_LOGIN_RATE_LIMIT = 10;
+const DEFAULT_AUTH_REFRESH_RATE_LIMIT = 30;
+const DEFAULT_AUTH_RATE_LIMIT_TTL_SECONDS = 60;
 
 function asString(value: unknown): string | null {
   if (
@@ -155,6 +158,33 @@ function parseTenantMigrationSchema(
   return text;
 }
 
+function parseBoundedInteger(
+  value: unknown,
+  errors: string[],
+  name: string,
+  defaultValue: number,
+  min: number,
+  max: number,
+): number {
+  if (value === undefined) return defaultValue;
+
+  const text = asString(value);
+  const parsed = Number(text);
+
+  if (
+    text === null ||
+    !/^\d+$/.test(text) ||
+    !Number.isInteger(parsed) ||
+    parsed < min ||
+    parsed > max
+  ) {
+    errors.push(`${name} must be an integer between ${min} and ${max}`);
+    return defaultValue;
+  }
+
+  return parsed;
+}
+
 export function validateEnv(
   config: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -175,6 +205,30 @@ export function validateEnv(
     config.JWT_REFRESH_EXPIRES_IN,
     errors,
   );
+  const authLoginRateLimit = parseBoundedInteger(
+    config.AUTH_LOGIN_RATE_LIMIT,
+    errors,
+    'AUTH_LOGIN_RATE_LIMIT',
+    DEFAULT_AUTH_LOGIN_RATE_LIMIT,
+    1,
+    10000,
+  );
+  const authRefreshRateLimit = parseBoundedInteger(
+    config.AUTH_REFRESH_RATE_LIMIT,
+    errors,
+    'AUTH_REFRESH_RATE_LIMIT',
+    DEFAULT_AUTH_REFRESH_RATE_LIMIT,
+    1,
+    10000,
+  );
+  const authRateLimitTtlSeconds = parseBoundedInteger(
+    config.AUTH_RATE_LIMIT_TTL_SECONDS,
+    errors,
+    'AUTH_RATE_LIMIT_TTL_SECONDS',
+    DEFAULT_AUTH_RATE_LIMIT_TTL_SECONDS,
+    1,
+    86400,
+  );
   const tenantMigrationSchema = parseTenantMigrationSchema(
     config.TENANT_MIGRATION_SCHEMA,
     errors,
@@ -193,6 +247,9 @@ export function validateEnv(
     ADMIN_API_KEY: adminApiKey,
     JWT_EXPIRES_IN: jwtExpiresIn,
     JWT_REFRESH_EXPIRES_IN: jwtRefreshExpiresIn,
+    AUTH_LOGIN_RATE_LIMIT: authLoginRateLimit,
+    AUTH_REFRESH_RATE_LIMIT: authRefreshRateLimit,
+    AUTH_RATE_LIMIT_TTL_SECONDS: authRateLimitTtlSeconds,
     ...(tenantMigrationSchema === undefined
       ? {}
       : { TENANT_MIGRATION_SCHEMA: tenantMigrationSchema }),
