@@ -80,12 +80,6 @@ describe('LoginUseCase', () => {
     expect(result).toEqual({
       accessToken: 'token',
       refreshToken: 'refresh-token',
-      user: {
-        id: USER_ID,
-        email: 'ana@acme.com',
-        role: 'HR',
-        companyId: COMPANY_ID,
-      },
     });
     expect(mocks.repo.findByEmail).toHaveBeenCalledWith('ana@acme.com');
     expect(mocks.hasher.compare).toHaveBeenCalledWith('secret123', 'hash');

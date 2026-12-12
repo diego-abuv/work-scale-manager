@@ -92,12 +92,6 @@ describe('RefreshTokenUseCase', () => {
     expect(result).toEqual({
       accessToken: 'new-access-token',
       refreshToken: 'new-refresh-token',
-      user: {
-        id: USER_ID,
-        email: 'ana@acme.com',
-        role: 'HR',
-        companyId: COMPANY_ID,
-      },
     });
     expect(stored.isRevoked()).toBe(true);
     expect(refreshRepo.revoke).toHaveBeenCalledWith(stored);

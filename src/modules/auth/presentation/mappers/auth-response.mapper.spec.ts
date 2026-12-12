@@ -36,12 +36,6 @@ describe('auth response mapper', () => {
       {
         accessToken: 'token',
         refreshToken: 'refresh-token',
-        user: {
-          id: 'd03843c5-1913-429f-9c46-574ecf64737f',
-          email: 'ana@acme.com',
-          role: 'HR',
-          companyId: 'c03843c5-1913-429f-9c46-574ecf64737f',
-        },
       },
       '1h',
       '7d',

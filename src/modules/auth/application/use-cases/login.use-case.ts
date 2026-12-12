@@ -18,7 +18,6 @@ import type {
   ITokenIssuer,
 } from '../../domain/token-issuer.port.js';
 import { TOKEN_ISSUER } from '../../domain/token-issuer.port.js';
-import type { UserRole } from '../../domain/user.entity.js';
 import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { USER_REPOSITORY } from '../../domain/user.repository.port.js';
 import type { LoginCommand } from '../commands/login.command.js';
@@ -26,12 +25,6 @@ import type { LoginCommand } from '../commands/login.command.js';
 export interface LoginResult {
   accessToken: string;
   refreshToken: string;
-  user: {
-    id: string;
-    email: string;
-    role: UserRole;
-    companyId: string;
-  };
 }
 
 @Injectable()
@@ -87,12 +80,6 @@ export class LoginUseCase {
       return {
         accessToken,
         refreshToken: pair.token,
-        user: {
-          id: user.id,
-          email: user.email,
-          role: user.role,
-          companyId: command.companyId,
-        },
       };
     });
   }

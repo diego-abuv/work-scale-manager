@@ -82,12 +82,6 @@ export class RefreshTokenUseCase {
       return {
         accessToken,
         refreshToken: pair.token,
-        user: {
-          id: user.id,
-          email: user.email,
-          role: user.role,
-          companyId: command.companyId,
-        },
       };
     });
   }
