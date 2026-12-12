@@ -327,7 +327,9 @@ tokens do usuário e o ADMIN não pode bloquear a si mesmo. Usuário bloqueado
 não faz login (401 genérico, sem revelar o bloqueio) nem renova o refresh.
 `DELETE /auth/users/:id` (só `ADMIN`) remove o usuário e, em cascata, seus
 refresh tokens; o ADMIN não pode remover a si mesmo e usuário inexistente
-responde 404.
+responde 404. `PATCH /auth/me/password` (qualquer papel autenticado) exige a
+senha atual, impõe mínimo de 8 caracteres à nova e revoga todos os refresh
+tokens do usuário, forçando novo login nos outros dispositivos.
 
 #### Guards, interceptor e decorators
 
@@ -360,6 +362,7 @@ responde 404.
 | `PATCH /auth/users/:id/block` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`             |
 | `PATCH /auth/users/:id/unblock` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`           |
 | `DELETE /auth/users/:id` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`                |
+| `PATCH /auth/me/password` | JWT + `TenantInterceptor` (qualquer papel)                       |
 | `/companies` (todas)| Chave de admin global (`x-admin-key` = `ADMIN_API_KEY`)                  |
 
 O admin global não é um usuário de tenant: é o operador da plataforma,

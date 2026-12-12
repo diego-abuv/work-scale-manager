@@ -6,6 +6,7 @@ import { PrismaModule } from '../../infra/prisma/prisma.module.js';
 import { TenantInterceptor } from '../../shared/interceptors/tenant.interceptor.js';
 import { LogInterceptor } from '../../shared/logger/logger.interceptor.js';
 import { BlockUserUseCase } from './application/use-cases/block-user.use-case.js';
+import { ChangePasswordUseCase } from './application/use-cases/change-password.use-case.js';
 import { CreateUserUseCase } from './application/use-cases/create-user.use-case.js';
 import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case.js';
 import { ListUsersUseCase } from './application/use-cases/list-users.use-case.js';
@@ -58,6 +59,7 @@ import { AuthController } from './presentation/auth.controller.js';
     BlockUserUseCase,
     UnblockUserUseCase,
     DeleteUserUseCase,
+    ChangePasswordUseCase,
     RefreshTokenUseCase,
     LogoutUseCase,
     SeedAdminUseCase,

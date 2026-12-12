@@ -31,6 +31,7 @@ import { RolesGuard } from '../../../shared/guards/roles.guard.js';
 import { TenantInterceptor } from '../../../shared/interceptors/tenant.interceptor.js';
 import { LogInterceptor } from '../../../shared/logger/logger.interceptor.js';
 import { BlockUserUseCase } from '../application/use-cases/block-user.use-case.js';
+import { ChangePasswordUseCase } from '../application/use-cases/change-password.use-case.js';
 import { CreateUserUseCase } from '../application/use-cases/create-user.use-case.js';
 import { DeleteUserUseCase } from '../application/use-cases/delete-user.use-case.js';
 import { ListUsersUseCase } from '../application/use-cases/list-users.use-case.js';
@@ -44,6 +45,7 @@ import {
   LoginResponseDto,
   UserResponseDto,
 } from './dtos/auth.response.dto.js';
+import { ChangePasswordRequestDto } from './dtos/change-password.request.dto.js';
 import { CreateUserRequestDto } from './dtos/create-user.request.dto.js';
 import { LoginRequestDto } from './dtos/login.request.dto.js';
 import { LogoutRequestDto } from './dtos/logout.request.dto.js';
@@ -65,6 +67,7 @@ export class AuthController {
     private readonly blockUserUseCase: BlockUserUseCase,
     private readonly unblockUserUseCase: UnblockUserUseCase,
     private readonly deleteUserUseCase: DeleteUserUseCase,
+    private readonly changePasswordUseCase: ChangePasswordUseCase,
     private readonly refreshTokenUseCase: RefreshTokenUseCase,
     private readonly logoutUseCase: LogoutUseCase,
     private readonly configService: ConfigService,
@@ -292,6 +295,36 @@ export class AuthController {
         companyId: actor.companyId,
         actorId: actor.userId,
         userId: id,
+      });
+    } catch (error) {
+      mapAuthError(error);
+    }
+  }
+
+  @Patch('me/password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(TenantInterceptor)
+  @ApiOperation({ summary: 'Trocar a propria senha' })
+  @ApiResponse({ status: 204, description: 'Senha alterada' })
+  @ApiResponse({ status: 400, description: 'Nova senha invalida' })
+  @ApiResponse({ status: 401, description: 'Senha atual invalida' })
+  @UsePipes(new ValidationPipe({ transform: true }))
+  async changePassword(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Body() dto: ChangePasswordRequestDto,
+  ): Promise<void> {
+    if (!user) {
+      throw new UnauthorizedException();
+    }
+
+    try {
+      await this.changePasswordUseCase.execute({
+        companyId: user.companyId,
+        userId: user.userId,
+        currentPassword: dto.currentPassword,
+        newPassword: dto.newPassword,
       });
     } catch (error) {
       mapAuthError(error);

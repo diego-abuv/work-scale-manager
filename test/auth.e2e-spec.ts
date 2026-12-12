@@ -426,6 +426,53 @@ describe('Auth (e2e)', () => {
     expect(after.body as unknown[]).toHaveLength(1);
   });
 
+  it('lets a user change their own password, revoking refresh tokens', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    await seedUser(
+      tenantPrisma,
+      companyId,
+      'ana@acme.com',
+      'secret123',
+      'EMPLOYEE',
+    );
+    const tokens = await loginTokens(
+      httpServer,
+      companyId,
+      'ana@acme.com',
+      'secret123',
+    );
+
+    await request(httpServer)
+      .patch('/auth/me/password')
+      .set('Authorization', `Bearer ${tokens.accessToken}`)
+      .send({ currentPassword: 'wrong-password', newPassword: 'new-secret123' })
+      .expect(401);
+
+    await request(httpServer)
+      .patch('/auth/me/password')
+      .set('Authorization', `Bearer ${tokens.accessToken}`)
+      .send({ currentPassword: 'secret123', newPassword: 'short' })
+      .expect(400);
+
+    await request(httpServer)
+      .patch('/auth/me/password')
+      .set('Authorization', `Bearer ${tokens.accessToken}`)
+      .send({ currentPassword: 'secret123', newPassword: 'new-secret123' })
+      .expect(204);
+
+    await request(httpServer)
+      .post('/auth/refresh')
+      .send({ companyId, refreshToken: tokens.refreshToken })
+      .expect(401);
+
+    await request(httpServer)
+      .post('/auth/login')
+      .send({ companyId, email: 'ana@acme.com', password: 'secret123' })
+      .expect(401);
+
+    await login(httpServer, companyId, 'ana@acme.com', 'new-secret123');
+  });
+
   it('forbids user creation for HR and for unauthenticated requests', async () => {
     const companyId = await createCompany(httpServer, 'acme');
     await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');

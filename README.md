@@ -103,6 +103,7 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 | `PATCH`  | `/auth/users/:id/block`    | Bloqueia usuário do tenant (ADMIN)  |
 | `PATCH`  | `/auth/users/:id/unblock`  | Desbloqueia usuário do tenant (ADMIN) |
 | `DELETE` | `/auth/users/:id`          | Remove usuário do tenant (ADMIN)    |
+| `PATCH`  | `/auth/me/password`        | Troca a própria senha (JWT)         |
 | `GET`    | `/companies`               | Lista empresas (chave de admin)     |
 | `POST`   | `/companies`               | Cria empresa e provisiona o tenant  |
 | `GET`    | `/companies/:id`           | Busca empresa por ID                |
