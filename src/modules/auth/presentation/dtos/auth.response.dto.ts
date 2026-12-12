@@ -43,11 +43,19 @@ export class LoginResponseDto {
   @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' })
   accessToken: string;
 
+  @ApiProperty({
+    example: 'xJ8vK2mQ9pL4wR7tY1uI3oP5sD6fG8hJ0kL2mN4bV6cX8zA0qW2eR4tY6u',
+  })
+  refreshToken: string;
+
   @ApiProperty({ example: 'Bearer' })
   tokenType: string;
 
   @ApiProperty({ example: '1h' })
   expiresIn: string;
+
+  @ApiProperty({ example: '7d' })
+  refreshExpiresIn: string;
 
   @ApiProperty({ type: LoginUserDto })
   user: LoginUserDto;

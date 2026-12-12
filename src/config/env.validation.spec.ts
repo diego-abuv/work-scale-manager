@@ -24,6 +24,7 @@ describe('validateEnv', () => {
       TRUST_PROXY: false,
       NODE_ENV: 'development',
       JWT_EXPIRES_IN: '1h',
+      JWT_REFRESH_EXPIRES_IN: '7d',
     });
     expect(result.TENANT_MIGRATION_SCHEMA).toBeUndefined();
   });
@@ -36,6 +37,7 @@ describe('validateEnv', () => {
       NODE_ENV: 'production',
       TENANT_MIGRATION_SCHEMA: 'tenant_dev',
       JWT_EXPIRES_IN: '15m',
+      JWT_REFRESH_EXPIRES_IN: '14d',
     });
 
     expect(result).toMatchObject({
@@ -44,6 +46,7 @@ describe('validateEnv', () => {
       NODE_ENV: 'production',
       TENANT_MIGRATION_SCHEMA: 'tenant_dev',
       JWT_EXPIRES_IN: '15m',
+      JWT_REFRESH_EXPIRES_IN: '14d',
     });
   });
 
@@ -93,6 +96,15 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({ ...validConfig(), JWT_EXPIRES_IN: '1' }),
     ).toThrow(/JWT_EXPIRES_IN/);
+  });
+
+  it('rejects invalid JWT_REFRESH_EXPIRES_IN', () => {
+    expect(() =>
+      validateEnv({ ...validConfig(), JWT_REFRESH_EXPIRES_IN: 'tomorrow' }),
+    ).toThrow(/JWT_REFRESH_EXPIRES_IN/);
+    expect(() =>
+      validateEnv({ ...validConfig(), JWT_REFRESH_EXPIRES_IN: '1' }),
+    ).toThrow(/JWT_REFRESH_EXPIRES_IN/);
   });
 
   it('requires DATABASE_URL', () => {

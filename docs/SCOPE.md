@@ -148,6 +148,10 @@ arquivos SQL; a aplicação em produção é feita pelo runner.
 **Retry:** empresa `PENDING` com schema já criado e ledger consistente pode ser
 marcada `ACTIVE`; ledger ausente/inconsistente falha com diagnóstico. Empresa
 `FAILED` pode ser reprovisionada ou removida por um fluxo administrativo.
+`POST /companies/:id/provision` também roda o runner em empresa já `ACTIVE`:
+como o runner é idempotente (ledger), ele só aplica as migrations pendentes —
+é assim que uma migration nova chega a tenants já provisionados, sem alterar
+o `provisionedAt` original.
 
 **Ordem obrigatória:** o runner só foi implementado depois que existiu a primeira
 migration real do tenant. Provisionar contra `prisma/tenant/migrations` vazio
@@ -290,9 +294,27 @@ JWT. Todas as demais rotas de tenant populam o contexto no
   (`ADMIN`/`HR`/`EMPLOYEE`, enum `Role` do schema tenant).
 - Assinatura: `JWT_SECRET` (mín. 32 caracteres, obrigatório).
 - Expiração: `JWT_EXPIRES_IN` (padrão `1h`, formato `15m`/`1h`/`7d`).
-- Sem refresh token no MVP: o cliente faz login novamente ao expirar.
 - Senhas: `bcrypt` (10 rounds); a comparação usa o mesmo erro genérico para
   e-mail desconhecido e senha errada, para não revelar se o e-mail existe.
+
+#### Refresh token
+
+O login devolve, além do access token, um refresh token opaco (32 bytes
+aleatórios em base64url) com expiração longa (`JWT_REFRESH_EXPIRES_IN`,
+padrão `7d`, mesmo formato de duração do access token). Só o hash SHA-256
+do token é guardado no banco do tenant (modelo `RefreshToken`: `tokenHash`
+unique, `userId`, `expiresAt`, `revokedAt?`); o texto claro nunca é
+persistido nem logado. O acesso é renovado por `POST /auth/refresh`
+(público, recebe `{ companyId, refreshToken }`): o token apresentado é
+hasheado e buscado no tenant; se válido, ele é revogado e um novo par
+access + refresh é emitido (**rotação a cada uso** — o refresh anterior
+deixa de valer, mesmo que ainda não tenha expirado). Token desconhecido,
+expirado ou revogado responde 401. `POST /auth/logout` (JWT) revoga o
+refresh token informado; é idempotente (token inexistente, de outro usuário
+ou já revogado não gera erro). O logout revoga só o refresh token: o access
+token continua válido até expirar (é curto, padrão `1h`). Não há detecção
+de reuso de refresh token nem revogação em massa por usuário — ficam como
+evolução futura.
 
 #### Guards, interceptor e decorators
 
@@ -317,6 +339,8 @@ JWT. Todas as demais rotas de tenant populam o contexto no
 | ------------------- | ------------------------------------------------------------------------ |
 | `GET /health`       | Pública                                                                  |
 | `POST /auth/login`  | Pública                                                                  |
+| `POST /auth/refresh`| Pública                                                                  |
+| `POST /auth/logout` | JWT + `TenantInterceptor`                                                |
 | `GET /auth/me`      | JWT + `TenantInterceptor`                                                |
 | `POST /auth/users`  | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`                       |
 | `/companies` (todas)| Chave de admin global (`x-admin-key` = `ADMIN_API_KEY`)                  |
@@ -328,14 +352,22 @@ e a chave de admin nunca acessa rotas de tenant. Essa separação existe
 porque não há tabela global de usuários — criar uma só para o operador
 seria escopo além do MVP.
 
-#### Bootstrap do primeiro ADMIN (pendente)
+#### Bootstrap do primeiro ADMIN (seed)
 
 `POST /auth/users` exige um ADMIN já autenticado, então o primeiro ADMIN de
-um tenant precisa ser criado direto no banco do tenant (insert na tabela
-`User` do schema, com `passwordHash` gerado por `bcrypt`). Um comando de
-seed/bootstrap para o primeiro ADMIN fica pendente; não foi criada uma rota
-pública de criação de usuário, para não abrir brecha de criação de ADMIN por
-qualquer um.
+um tenant é criado pelo script de seed, sem subir a API e sem rota pública
+de criação de usuário (para não abrir brecha de criação de ADMIN por
+qualquer um):
+
+```bash
+npm run seed:admin -- --company-id <uuid-da-empresa> --email admin@empresa.com --password <senha>
+```
+
+O script resolve o schema do tenant por `TenantSchema`/`TenantPrismaService`
+e cria o usuário com role `ADMIN` e senha com `bcrypt`, via
+`SeedAdminUseCase`. É idempotente: se o e-mail já existir naquele tenant,
+informa que o admin já existe e não cria duplicado nem altera o usuário
+existente. A senha é recebida por argumento CLI e nunca é logada.
 
 ---
 
@@ -369,6 +401,9 @@ qualquer um.
 - `User` — `email` (unique), `passwordHash`, `role` (ADMIN/HR/EMPLOYEE),
   `employeeId?` (relação 1:1 opcional com Employee). Credenciais ficam dentro do
   tenant: um usuário pertence a uma única empresa.
+- `RefreshToken` — `tokenHash` (unique, SHA-256 do token opaco), `userId`,
+  `expiresAt`, `revokedAt?`. Guarda só o hash; o texto claro nunca é
+  persistido. Apagado em cascata com o usuário.
 - `Department` — `name`.
 - `Employee` — `name`, `email` (unique), `document` (unique), `hireDate`,
   `departmentId`.
@@ -412,6 +447,8 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 - `DATABASE_URL` — conexão do Postgres.
 - `JWT_SECRET` — segredo de assinatura do JWT (mín. 32 caracteres, obrigatório).
 - `JWT_EXPIRES_IN` — tempo de vida do token (padrão `1h`, ex.: `15m`, `1h`, `7d`).
+- `JWT_REFRESH_EXPIRES_IN` — tempo de vida do refresh token (padrão `7d`,
+  mesmo formato de `JWT_EXPIRES_IN`).
 - `ADMIN_API_KEY` — chave do admin global, enviada no header `x-admin-key`
   nas rotas `/companies` (mín. 16 caracteres, obrigatória).
 - `TENANT_MIGRATION_SCHEMA` — schema alvo ao gerar migrações de tenant em dev
@@ -516,8 +553,10 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 3. ✅ Proteção dos endpoints globais (chave de admin em `/companies`) e de
    tenant (JWT + `RolesGuard` em `/auth/users`, JWT em `/auth/me`).
 4. ✅ `TenantPrismaService` com consumidor (`PrismaUserRepository`).
-5. ⏳ Bootstrap do primeiro ADMIN do tenant (seed; hoje direto no banco).
-6. ⏳ Refresh token.
+5. ✅ Bootstrap do primeiro ADMIN do tenant (seed `npm run seed:admin`,
+   idempotente, sem subir a API).
+6. ✅ Refresh token (hash SHA-256 no tenant, rotação a cada uso, revogação
+   no logout; `POST /auth/refresh` e `POST /auth/logout`).
 
 ---
 
@@ -539,5 +578,5 @@ P2  ✅ provision-company.use-case + Company.status + testes com banco real
 P2  ✅ TenantPrismaService (LRU) + testes
 2.1 ✅ Auth JWT/RBAC + User no tenant + login
 2.1 ✅ TenantInterceptor + proteção de endpoints
-2.1 ⏳ Bootstrap do primeiro ADMIN + refresh token
+2.1 ✅ Bootstrap do primeiro ADMIN + refresh token
 ```

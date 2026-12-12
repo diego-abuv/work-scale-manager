@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { InvalidTenantSchemaError } from '../../../shared/tenant/tenant.errors.js';
 import {
   InvalidCredentialsError,
+  InvalidRefreshTokenError,
+  RefreshTokenRevokedError,
   UserEmailTakenError,
   UserInvalidEmailError,
   UserInvalidPasswordError,
@@ -17,6 +19,15 @@ import { mapAuthError } from './auth-error.mapper.js';
 describe('auth error mapper', () => {
   it('maps invalid credentials to 401', () => {
     expect(() => mapAuthError(new InvalidCredentialsError())).toThrow(
+      UnauthorizedException,
+    );
+  });
+
+  it('maps an invalid or revoked refresh token to 401', () => {
+    expect(() => mapAuthError(new InvalidRefreshTokenError())).toThrow(
+      UnauthorizedException,
+    );
+    expect(() => mapAuthError(new RefreshTokenRevokedError())).toThrow(
       UnauthorizedException,
     );
   });

@@ -39,3 +39,38 @@ export class UserInvalidPasswordError extends Error {
     this.name = 'UserInvalidPasswordError';
   }
 }
+
+export class InvalidRefreshTokenError extends Error {
+  constructor() {
+    super('Invalid or expired refresh token');
+    this.name = 'InvalidRefreshTokenError';
+  }
+}
+
+export class RefreshTokenRevokedError extends Error {
+  constructor() {
+    super('Refresh token was revoked');
+    this.name = 'RefreshTokenRevokedError';
+  }
+}
+
+export class RefreshTokenInvalidTokenHashError extends Error {
+  constructor() {
+    super('Refresh token hash must not be empty');
+    this.name = 'RefreshTokenInvalidTokenHashError';
+  }
+}
+
+export class RefreshTokenInvalidUserIdError extends Error {
+  constructor() {
+    super('Refresh token user id must not be empty');
+    this.name = 'RefreshTokenInvalidUserIdError';
+  }
+}
+
+export class RefreshTokenInvalidExpiresAtError extends Error {
+  constructor() {
+    super('Refresh token expiration must be a valid future date');
+    this.name = 'RefreshTokenInvalidExpiresAtError';
+  }
+}

@@ -35,6 +35,7 @@ describe('auth response mapper', () => {
     const response = toLoginResponse(
       {
         accessToken: 'token',
+        refreshToken: 'refresh-token',
         user: {
           id: 'd03843c5-1913-429f-9c46-574ecf64737f',
           email: 'ana@acme.com',
@@ -43,12 +44,15 @@ describe('auth response mapper', () => {
         },
       },
       '1h',
+      '7d',
     );
 
     expect(response).toEqual({
       accessToken: 'token',
+      refreshToken: 'refresh-token',
       tokenType: 'Bearer',
       expiresIn: '1h',
+      refreshExpiresIn: '7d',
       user: {
         id: 'd03843c5-1913-429f-9c46-574ecf64737f',
         email: 'ana@acme.com',

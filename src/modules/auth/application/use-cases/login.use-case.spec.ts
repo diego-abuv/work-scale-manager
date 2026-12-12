@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { InvalidCredentialsError } from '../../domain/errors/auth.errors.js';
 import type { IPasswordHasher } from '../../domain/password-hasher.port.js';
+import type { IRefreshTokenGenerator } from '../../domain/refresh-token-generator.port.js';
+import type { IRefreshTokenRepository } from '../../domain/refresh-token.repository.port.js';
 import type { ITokenIssuer } from '../../domain/token-issuer.port.js';
 import { User } from '../../domain/user.entity.js';
 import type { IUserRepository } from '../../domain/user.repository.port.js';
@@ -8,6 +10,7 @@ import { LoginUseCase } from './login.use-case.js';
 
 const COMPANY_ID = 'c03843c5-1913-429f-9c46-574ecf64737f';
 const USER_ID = 'd03843c5-1913-429f-9c46-574ecf64737f';
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 function createUser(): User {
   return User.reconstitute({
@@ -29,17 +32,44 @@ function createMocks() {
   };
   const hasher: IPasswordHasher = { hash: vi.fn(), compare: vi.fn() };
   const issuer: ITokenIssuer = { sign: vi.fn() };
-  return { repo, hasher, issuer };
+  const refreshRepo: IRefreshTokenRepository = {
+    findByTokenHash: vi.fn(),
+    create: vi.fn(),
+    revoke: vi.fn(),
+  };
+  const generator: IRefreshTokenGenerator = {
+    generate: vi.fn(),
+    hash: vi.fn(),
+  };
+  return { repo, hasher, issuer, refreshRepo, generator };
+}
+
+function createUseCase(mocks: ReturnType<typeof createMocks>): LoginUseCase {
+  return new LoginUseCase(
+    mocks.repo,
+    mocks.hasher,
+    mocks.issuer,
+    mocks.refreshRepo,
+    mocks.generator,
+    SEVEN_DAYS_MS,
+  );
 }
 
 describe('LoginUseCase', () => {
-  it('returns a token for valid credentials', async () => {
-    const { repo, hasher, issuer } = createMocks();
+  it('returns a token and a refresh token for valid credentials', async () => {
+    const mocks = createMocks();
     const user = createUser();
-    vi.mocked(repo.findByEmail).mockResolvedValue(user);
-    vi.mocked(hasher.compare).mockResolvedValue(true);
-    vi.mocked(issuer.sign).mockResolvedValue('token');
-    const useCase = new LoginUseCase(repo, hasher, issuer);
+    vi.mocked(mocks.repo.findByEmail).mockResolvedValue(user);
+    vi.mocked(mocks.hasher.compare).mockResolvedValue(true);
+    vi.mocked(mocks.issuer.sign).mockResolvedValue('token');
+    vi.mocked(mocks.generator.generate).mockReturnValue({
+      token: 'refresh-token',
+      tokenHash: 'refresh-hash',
+    });
+    vi.mocked(mocks.refreshRepo.create).mockImplementation((token) =>
+      Promise.resolve(token),
+    );
+    const useCase = createUseCase(mocks);
 
     const result = await useCase.execute({
       companyId: COMPANY_ID,
@@ -49,6 +79,7 @@ describe('LoginUseCase', () => {
 
     expect(result).toEqual({
       accessToken: 'token',
+      refreshToken: 'refresh-token',
       user: {
         id: USER_ID,
         email: 'ana@acme.com',
@@ -56,20 +87,25 @@ describe('LoginUseCase', () => {
         companyId: COMPANY_ID,
       },
     });
-    expect(repo.findByEmail).toHaveBeenCalledWith('ana@acme.com');
-    expect(hasher.compare).toHaveBeenCalledWith('secret123', 'hash');
-    expect(issuer.sign).toHaveBeenCalledWith({
+    expect(mocks.repo.findByEmail).toHaveBeenCalledWith('ana@acme.com');
+    expect(mocks.hasher.compare).toHaveBeenCalledWith('secret123', 'hash');
+    expect(mocks.issuer.sign).toHaveBeenCalledWith({
       userId: USER_ID,
       companyId: COMPANY_ID,
       email: 'ana@acme.com',
       role: 'HR',
     });
+    expect(mocks.refreshRepo.create).toHaveBeenCalledTimes(1);
+    const created = vi.mocked(mocks.refreshRepo.create).mock.calls[0]?.[0];
+    expect(created?.tokenHash).toBe('refresh-hash');
+    expect(created?.userId).toBe(USER_ID);
+    expect(created?.expiresAt.getTime()).toBeGreaterThan(Date.now());
   });
 
   it('rejects an unknown email without revealing it', async () => {
-    const { repo, hasher, issuer } = createMocks();
-    vi.mocked(repo.findByEmail).mockResolvedValue(null);
-    const useCase = new LoginUseCase(repo, hasher, issuer);
+    const mocks = createMocks();
+    vi.mocked(mocks.repo.findByEmail).mockResolvedValue(null);
+    const useCase = createUseCase(mocks);
 
     await expect(
       useCase.execute({
@@ -79,15 +115,16 @@ describe('LoginUseCase', () => {
       }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
-    expect(hasher.compare).not.toHaveBeenCalled();
-    expect(issuer.sign).not.toHaveBeenCalled();
+    expect(mocks.hasher.compare).not.toHaveBeenCalled();
+    expect(mocks.issuer.sign).not.toHaveBeenCalled();
+    expect(mocks.refreshRepo.create).not.toHaveBeenCalled();
   });
 
   it('rejects a wrong password with the same error', async () => {
-    const { repo, hasher, issuer } = createMocks();
-    vi.mocked(repo.findByEmail).mockResolvedValue(createUser());
-    vi.mocked(hasher.compare).mockResolvedValue(false);
-    const useCase = new LoginUseCase(repo, hasher, issuer);
+    const mocks = createMocks();
+    vi.mocked(mocks.repo.findByEmail).mockResolvedValue(createUser());
+    vi.mocked(mocks.hasher.compare).mockResolvedValue(false);
+    const useCase = createUseCase(mocks);
 
     await expect(
       useCase.execute({
@@ -97,12 +134,13 @@ describe('LoginUseCase', () => {
       }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
-    expect(issuer.sign).not.toHaveBeenCalled();
+    expect(mocks.issuer.sign).not.toHaveBeenCalled();
+    expect(mocks.refreshRepo.create).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid company id before touching the repository', async () => {
-    const { repo, hasher, issuer } = createMocks();
-    const useCase = new LoginUseCase(repo, hasher, issuer);
+    const mocks = createMocks();
+    const useCase = createUseCase(mocks);
 
     await expect(
       useCase.execute({
@@ -112,6 +150,6 @@ describe('LoginUseCase', () => {
       }),
     ).rejects.toThrow();
 
-    expect(repo.findByEmail).not.toHaveBeenCalled();
+    expect(mocks.repo.findByEmail).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,11 @@ import {
 import { InvalidTenantSchemaError } from '../../../shared/tenant/tenant.errors.js';
 import {
   InvalidCredentialsError,
+  InvalidRefreshTokenError,
+  RefreshTokenInvalidExpiresAtError,
+  RefreshTokenInvalidTokenHashError,
+  RefreshTokenInvalidUserIdError,
+  RefreshTokenRevokedError,
   UserEmailTakenError,
   UserInvalidEmailError,
   UserInvalidPasswordError,
@@ -17,6 +22,12 @@ export function mapAuthError(error: unknown): never {
   if (error instanceof InvalidCredentialsError) {
     throw new UnauthorizedException('Invalid email or password');
   }
+  if (
+    error instanceof InvalidRefreshTokenError ||
+    error instanceof RefreshTokenRevokedError
+  ) {
+    throw new UnauthorizedException(error.message);
+  }
   if (error instanceof UserEmailTakenError) {
     throw new ConflictException('Email already in use');
   }
@@ -24,7 +35,10 @@ export function mapAuthError(error: unknown): never {
     error instanceof UserInvalidEmailError ||
     error instanceof UserInvalidRoleError ||
     error instanceof UserInvalidPasswordError ||
-    error instanceof UserInvalidPasswordHashError
+    error instanceof UserInvalidPasswordHashError ||
+    error instanceof RefreshTokenInvalidTokenHashError ||
+    error instanceof RefreshTokenInvalidUserIdError ||
+    error instanceof RefreshTokenInvalidExpiresAtError
   ) {
     throw new BadRequestException(error.message);
   }

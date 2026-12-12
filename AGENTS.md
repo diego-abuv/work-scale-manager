@@ -90,7 +90,9 @@ Convenções:
   `provisioningError` rastreiam o provisionamento e permitem retry.
 - `POST /companies` cria a empresa `PENDING`, provisiona e retorna `ACTIVE`; em
   falha persiste `FAILED` e responde `503`. `POST /companies/:id/provision`
-  refaz o provisionamento de forma idempotente.
+  refaz o provisionamento de forma idempotente — roda o runner mesmo em
+  empresa já `ACTIVE`, aplicando só as migrations pendentes (sem alterar o
+  `provisionedAt` original).
 - Provisionamento: ledger `_tenant_migrations`, lock consultivo, transação única
   para `CREATE SCHEMA` + migrations, `search_path` no schema novo, validação de
   checksum e rollback atômico. Migration não transacional é proibida.
@@ -103,7 +105,10 @@ Convenções:
   e emite JWT com `companyId` e `role`; `JwtAuthGuard` + `RolesGuard`
   (`@Roles`) protegem as rotas de tenant; `/companies` exige o header
   `x-admin-key` (`ADMIN_API_KEY`, admin global/operador). O primeiro ADMIN
-  de um tenant é criado direto no banco (seed pendente).
+  de um tenant é criado com `npm run seed:admin` (idempotente, sem subir a
+  API). O login devolve também um refresh token opaco, guardado no tenant
+  só como hash SHA-256, com rotação a cada uso (`POST /auth/refresh`) e
+  revogação no logout (`POST /auth/logout`).
 - `prisma7.tenant.config.ts` monta a URL com `new URL()` + `searchParams`, nunca
   concatenando `?schema=`.
 

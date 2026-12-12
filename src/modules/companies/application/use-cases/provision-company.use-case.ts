@@ -36,14 +36,17 @@ export class ProvisionCompanyUseCase {
       throw new CompanyNotFoundError();
     }
 
-    if (company.status === CompanyStatus.ACTIVE) {
-      return company;
-    }
+    const wasActive = company.status === CompanyStatus.ACTIVE;
 
     try {
       const schema = TenantSchema.fromCompanyId(company.id);
       await this.provisioner.provision(schema);
-      company.markActive();
+
+      if (wasActive) {
+        company.confirmActive();
+      } else {
+        company.markActive();
+      }
     } catch (error) {
       company.markFailed(errorMessage(error));
       await this.repo.updateProvisioningState(company).catch(() => undefined);

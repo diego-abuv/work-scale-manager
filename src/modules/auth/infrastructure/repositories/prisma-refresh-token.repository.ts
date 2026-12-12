@@ -1,0 +1,35 @@
+import { Injectable } from '@nestjs/common';
+import { TenantPrismaService } from '../../../../infra/prisma/tenant-prisma.service.js';
+import type { RefreshToken } from '../../domain/refresh-token.entity.js';
+import type { IRefreshTokenRepository } from '../../domain/refresh-token.repository.port.js';
+import { toDomain, toPersistence } from '../mappers/refresh-token.mapper.js';
+
+@Injectable()
+export class PrismaRefreshTokenRepository implements IRefreshTokenRepository {
+  constructor(private readonly tenantPrisma: TenantPrismaService) {}
+
+  async findByTokenHash(tokenHash: string): Promise<RefreshToken | null> {
+    const record = await this.tenantPrisma.client.refreshToken.findUnique({
+      where: { tokenHash },
+    });
+
+    return record ? toDomain(record) : null;
+  }
+
+  async create(token: RefreshToken): Promise<RefreshToken> {
+    const created = await this.tenantPrisma.client.refreshToken.create({
+      data: toPersistence(token),
+    });
+
+    return toDomain(created);
+  }
+
+  async revoke(token: RefreshToken): Promise<RefreshToken> {
+    const updated = await this.tenantPrisma.client.refreshToken.update({
+      where: { id: token.id },
+      data: { revokedAt: token.revokedAt },
+    });
+
+    return toDomain(updated);
+  }
+}

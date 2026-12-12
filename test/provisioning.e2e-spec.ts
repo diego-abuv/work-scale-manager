@@ -81,6 +81,7 @@ describe('Tenant provisioning (e2e)', () => {
       expect(tables.rows.map((row) => row.table_name)).toEqual([
         'Department',
         'Employee',
+        'RefreshToken',
         'Shift',
         'ShiftSwap',
         'User',
@@ -160,5 +161,48 @@ describe('Tenant provisioning (e2e)', () => {
     ).name;
 
     expect(firstSchema).not.toBe(secondSchema);
+  });
+
+  it('applies a new migration to an already provisioned tenant', async () => {
+    const response = await request(httpServer)
+      .post('/companies')
+      .set('x-admin-key', ADMIN_KEY)
+      .send({ name: 'Existing Tenant', slug: 'existing-tenant' })
+      .expect(201);
+    const id = (response.body as { id: string }).id;
+    const schema = TenantSchema.fromCompanyId(id).name;
+
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+
+    try {
+      await client.query(
+        `DROP TABLE ${quoteIdentifier(schema)}."RefreshToken"`,
+      );
+      await client.query(
+        `DELETE FROM ${quoteIdentifier(schema)}."_tenant_migrations" WHERE "migration_name" LIKE '%_add_refresh_tokens'`,
+      );
+
+      await request(httpServer)
+        .post(`/companies/${id}/provision`)
+        .set('x-admin-key', ADMIN_KEY)
+        .expect(200)
+        .expect((retry) => {
+          expect((retry.body as { status: string }).status).toBe('ACTIVE');
+        });
+
+      const tables = await client.query<{ table_name: string }>(
+        `SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_name = 'RefreshToken'`,
+        [schema],
+      );
+      expect(tables.rowCount).toBe(1);
+
+      const ledger = await client.query(
+        `SELECT count(*)::int AS count FROM ${quoteIdentifier(schema)}."_tenant_migrations" WHERE "migration_name" LIKE '%_add_refresh_tokens'`,
+      );
+      expect((ledger.rows[0] as { count: number }).count).toBe(1);
+    } finally {
+      await client.end();
+    }
   });
 });

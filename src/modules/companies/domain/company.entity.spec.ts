@@ -174,6 +174,22 @@ describe('Company', () => {
       expect(company.updatedAt).toEqual(NOW);
     });
 
+    it('confirms an active company without changing the provisioning time', () => {
+      const company = persistedCompany({
+        status: CompanyStatus.ACTIVE,
+        provisionedAt: new Date('2026-01-02T10:00:00.000Z'),
+      });
+
+      company.confirmActive();
+
+      expect(company.status).toBe(CompanyStatus.ACTIVE);
+      expect(company.provisionedAt).toEqual(
+        new Date('2026-01-02T10:00:00.000Z'),
+      );
+      expect(company.provisioningError).toBeNull();
+      expect(company.updatedAt).toEqual(NOW);
+    });
+
     it('marks the company failed with a trimmed error', () => {
       const company = persistedCompany();
 

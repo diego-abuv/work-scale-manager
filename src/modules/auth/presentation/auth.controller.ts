@@ -28,6 +28,8 @@ import { TenantInterceptor } from '../../../shared/interceptors/tenant.intercept
 import { LogInterceptor } from '../../../shared/logger/logger.interceptor.js';
 import { CreateUserUseCase } from '../application/use-cases/create-user.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
+import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
+import { RefreshTokenUseCase } from '../application/use-cases/refresh-token.use-case.js';
 import { mapAuthError } from './auth-error.mapper.js';
 import {
   AuthMeResponseDto,
@@ -36,6 +38,8 @@ import {
 } from './dtos/auth.response.dto.js';
 import { CreateUserRequestDto } from './dtos/create-user.request.dto.js';
 import { LoginRequestDto } from './dtos/login.request.dto.js';
+import { LogoutRequestDto } from './dtos/logout.request.dto.js';
+import { RefreshRequestDto } from './dtos/refresh.request.dto.js';
 import {
   toAuthMeResponse,
   toLoginResponse,
@@ -49,6 +53,8 @@ export class AuthController {
   constructor(
     private readonly loginUseCase: LoginUseCase,
     private readonly createUserUseCase: CreateUserUseCase,
+    private readonly refreshTokenUseCase: RefreshTokenUseCase,
+    private readonly logoutUseCase: LogoutUseCase,
     private readonly configService: ConfigService,
   ) {}
 
@@ -69,7 +75,59 @@ export class AuthController {
       return toLoginResponse(
         result,
         this.configService.getOrThrow<string>('JWT_EXPIRES_IN'),
+        this.configService.getOrThrow<string>('JWT_REFRESH_EXPIRES_IN'),
       );
+    } catch (error) {
+      mapAuthError(error);
+    }
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Renovar o token com o refresh token' })
+  @ApiResponse({ status: 200, description: 'Novos tokens emitidos' })
+  @ApiResponse({ status: 401, description: 'Refresh token invalido' })
+  @UsePipes(new ValidationPipe({ transform: true }))
+  async refresh(@Body() dto: RefreshRequestDto): Promise<LoginResponseDto> {
+    try {
+      const result = await this.refreshTokenUseCase.execute({
+        companyId: dto.companyId,
+        refreshToken: dto.refreshToken,
+      });
+
+      return toLoginResponse(
+        result,
+        this.configService.getOrThrow<string>('JWT_EXPIRES_IN'),
+        this.configService.getOrThrow<string>('JWT_REFRESH_EXPIRES_IN'),
+      );
+    } catch (error) {
+      mapAuthError(error);
+    }
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(TenantInterceptor)
+  @ApiOperation({ summary: 'Revogar o refresh token' })
+  @ApiResponse({ status: 204, description: 'Refresh token revogado' })
+  @ApiResponse({ status: 401, description: 'Nao autenticado' })
+  @UsePipes(new ValidationPipe({ transform: true }))
+  async logout(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Body() dto: LogoutRequestDto,
+  ): Promise<void> {
+    if (!user) {
+      throw new UnauthorizedException();
+    }
+
+    try {
+      await this.logoutUseCase.execute({
+        companyId: user.companyId,
+        userId: user.userId,
+        refreshToken: dto.refreshToken,
+      });
     } catch (error) {
       mapAuthError(error);
     }

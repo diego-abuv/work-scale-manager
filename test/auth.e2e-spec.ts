@@ -1,10 +1,12 @@
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
+import { createHash } from 'node:crypto';
 import { Server } from 'http';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
+import { SeedAdminUseCase } from '../src/modules/auth/application/use-cases/seed-admin.use-case.js';
 import { TenantPrismaService } from '../src/infra/prisma/tenant-prisma.service.js';
 import { TenantContext } from '../src/shared/tenant/tenant.context.js';
 import { dropTenantSchemas } from './setup/tenant-schemas.js';
@@ -46,12 +48,23 @@ async function login(
   email: string,
   password: string,
 ): Promise<string> {
+  const tokens = await loginTokens(httpServer, companyId, email, password);
+
+  return tokens.accessToken;
+}
+
+async function loginTokens(
+  httpServer: Server,
+  companyId: string,
+  email: string,
+  password: string,
+): Promise<{ accessToken: string; refreshToken: string }> {
   const response = await request(httpServer)
     .post('/auth/login')
     .send({ companyId, email, password })
     .expect(200);
 
-  return (response.body as { accessToken: string }).accessToken;
+  return response.body as { accessToken: string; refreshToken: string };
 }
 
 describe('Auth (e2e)', () => {
@@ -265,5 +278,144 @@ describe('Auth (e2e)', () => {
       .get('/companies')
       .set('x-admin-key', ADMIN_KEY)
       .expect(200);
+  });
+
+  it('returns a refresh token on login and rotates it on refresh', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    const tokens = await loginTokens(
+      httpServer,
+      companyId,
+      'ana@acme.com',
+      'secret123',
+    );
+    expect(tokens.refreshToken).toBeTruthy();
+
+    const rotated = await request(httpServer)
+      .post('/auth/refresh')
+      .send({ companyId, refreshToken: tokens.refreshToken })
+      .expect(200);
+    const rotatedBody = rotated.body as {
+      accessToken: string;
+      refreshToken: string;
+    };
+    expect(rotatedBody.accessToken).toBeTruthy();
+    expect(rotatedBody.refreshToken).toBeTruthy();
+    expect(rotatedBody.refreshToken).not.toBe(tokens.refreshToken);
+
+    await request(httpServer)
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${rotatedBody.accessToken}`)
+      .expect(200);
+
+    await request(httpServer)
+      .post('/auth/refresh')
+      .send({ companyId, refreshToken: tokens.refreshToken })
+      .expect(401);
+
+    await request(httpServer)
+      .post('/auth/refresh')
+      .send({ companyId, refreshToken: rotatedBody.refreshToken })
+      .expect(200);
+  });
+
+  it('rejects an unknown or expired refresh token with 401', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+
+    await request(httpServer)
+      .post('/auth/refresh')
+      .send({ companyId, refreshToken: 'not-a-real-token' })
+      .expect(401);
+
+    const expiredToken = 'expired-refresh-token';
+    const expiredHash = createHash('sha256').update(expiredToken).digest('hex');
+    await TenantContext.run({ companyId }, async () => {
+      const user = await tenantPrisma.client.user.findUniqueOrThrow({
+        where: { email: 'ana@acme.com' },
+      });
+      await tenantPrisma.client.refreshToken.create({
+        data: {
+          tokenHash: expiredHash,
+          userId: user.id,
+          expiresAt: new Date(Date.now() - 1000),
+        },
+      });
+    });
+
+    await request(httpServer)
+      .post('/auth/refresh')
+      .send({ companyId, refreshToken: expiredToken })
+      .expect(401);
+  });
+
+  it('revokes the refresh token on logout', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    const tokens = await loginTokens(
+      httpServer,
+      companyId,
+      'ana@acme.com',
+      'secret123',
+    );
+
+    await request(httpServer)
+      .post('/auth/logout')
+      .set('Authorization', `Bearer ${tokens.accessToken}`)
+      .send({ refreshToken: tokens.refreshToken })
+      .expect(204);
+
+    await request(httpServer)
+      .post('/auth/refresh')
+      .send({ companyId, refreshToken: tokens.refreshToken })
+      .expect(401);
+
+    await request(httpServer)
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${tokens.accessToken}`)
+      .expect(200);
+  });
+
+  it('requires authentication to log out', async () => {
+    await request(httpServer)
+      .post('/auth/logout')
+      .send({ refreshToken: 'any-token' })
+      .expect(401);
+  });
+
+  it('seeds the first admin and is idempotent', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    const seedAdmin = app.get(SeedAdminUseCase);
+
+    const first = await seedAdmin.execute({
+      companyId,
+      email: 'admin@acme.com',
+      password: 'secret123',
+    });
+    expect(first.created).toBe(true);
+    expect(first.user.role).toBe('ADMIN');
+
+    const token = await login(
+      httpServer,
+      companyId,
+      'admin@acme.com',
+      'secret123',
+    );
+    expect(token).toBeTruthy();
+
+    const second = await seedAdmin.execute({
+      companyId,
+      email: 'admin@acme.com',
+      password: 'secret123',
+    });
+    expect(second.created).toBe(false);
+    expect(second.user.id).toBe(first.user.id);
+
+    const users = await TenantContext.run({ companyId }, async () =>
+      tenantPrisma.client.user.findMany({
+        where: { email: 'admin@acme.com' },
+      }),
+    );
+    expect(users).toHaveLength(1);
   });
 });

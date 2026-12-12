@@ -22,11 +22,14 @@ export function toUserResponse(user: User): UserResponseDto {
 export function toLoginResponse(
   result: LoginResult,
   expiresIn: string,
+  refreshExpiresIn: string,
 ): LoginResponseDto {
   const response = new LoginResponseDto();
   response.accessToken = result.accessToken;
+  response.refreshToken = result.refreshToken;
   response.tokenType = 'Bearer';
   response.expiresIn = expiresIn;
+  response.refreshExpiresIn = refreshExpiresIn;
   const user = new LoginUserDto();
   user.id = result.user.id;
   user.email = result.user.email;
