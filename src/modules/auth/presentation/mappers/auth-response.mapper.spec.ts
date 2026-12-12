@@ -53,12 +53,6 @@ describe('auth response mapper', () => {
       tokenType: 'Bearer',
       expiresIn: '1h',
       refreshExpiresIn: '7d',
-      user: {
-        id: 'd03843c5-1913-429f-9c46-574ecf64737f',
-        email: 'ana@acme.com',
-        role: 'HR',
-        companyId: 'c03843c5-1913-429f-9c46-574ecf64737f',
-      },
     });
   });
 

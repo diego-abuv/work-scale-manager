@@ -64,6 +64,8 @@ async function loginTokens(
     .send({ companyId, email, password })
     .expect(200);
 
+  expect(response.body).not.toHaveProperty('user');
+
   return response.body as { accessToken: string; refreshToken: string };
 }
 
@@ -302,6 +304,7 @@ describe('Auth (e2e)', () => {
     expect(rotatedBody.accessToken).toBeTruthy();
     expect(rotatedBody.refreshToken).toBeTruthy();
     expect(rotatedBody.refreshToken).not.toBe(tokens.refreshToken);
+    expect(rotated.body).not.toHaveProperty('user');
 
     await request(httpServer)
       .get('/auth/me')

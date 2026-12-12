@@ -25,20 +25,6 @@ export class UserResponseDto {
   updatedAt: Date;
 }
 
-export class LoginUserDto {
-  @ApiProperty({ example: 'd03843c5-1913-429f-9c46-574ecf64737f' })
-  id: string;
-
-  @ApiProperty({ example: 'ana@acme.com' })
-  email: string;
-
-  @ApiProperty({ enum: USER_ROLES, example: 'HR' })
-  role: UserRole;
-
-  @ApiProperty({ example: 'c03843c5-1913-429f-9c46-574ecf64737f' })
-  companyId: string;
-}
-
 export class LoginResponseDto {
   @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' })
   accessToken: string;
@@ -56,9 +42,6 @@ export class LoginResponseDto {
 
   @ApiProperty({ example: '7d' })
   refreshExpiresIn: string;
-
-  @ApiProperty({ type: LoginUserDto })
-  user: LoginUserDto;
 }
 
 export class AuthMeResponseDto {

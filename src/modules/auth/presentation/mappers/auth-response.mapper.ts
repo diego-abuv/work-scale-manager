@@ -4,7 +4,6 @@ import { User } from '../../domain/user.entity.js';
 import {
   AuthMeResponseDto,
   LoginResponseDto,
-  LoginUserDto,
   UserResponseDto,
 } from '../dtos/auth.response.dto.js';
 
@@ -30,12 +29,6 @@ export function toLoginResponse(
   response.tokenType = 'Bearer';
   response.expiresIn = expiresIn;
   response.refreshExpiresIn = refreshExpiresIn;
-  const user = new LoginUserDto();
-  user.id = result.user.id;
-  user.email = result.user.email;
-  user.role = result.user.role;
-  user.companyId = result.user.companyId;
-  response.user = user;
   return response;
 }
 
