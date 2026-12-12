@@ -78,8 +78,13 @@ Convenções:
   `prisma7.tenant.config.ts`.
 - `Company` é dado global; não aplicar `TenantContext` no módulo `companies`.
 - `TenantContext` (AsyncLocalStorage) guarda `companyId`, não o nome do schema.
-  Produtores: `TenantInterceptor` (a partir do JWT) e o `LoginUseCase` (a
-  partir do `companyId` do corpo do login).
+  Produtores: cada use case de auth abre o próprio `TenantContext.run` a
+  partir do `companyId` do comando (use case autossuficiente, sem depender de
+  quem chamou — necessário para o seed, que roda fora de HTTP); o
+  `TenantInterceptor` estabelece o contexto em rotas HTTP autenticadas a
+  partir do JWT; e o `JwtStrategy` abre contexto para revalidar o usuário no
+  banco a cada requisição. Em rotas autenticadas o contexto do use case é
+  aninhado no do interceptor, com o mesmo `companyId`.
 - `TenantPrismaService` já existe
   (`src/infra/prisma/tenant-prisma.service.ts`, registrado/exportado no
   `PrismaModule`) e tem consumidor desde a Fase 2.1: o repositório de
