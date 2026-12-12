@@ -334,8 +334,11 @@ tokens do usuário, forçando novo login nos outros dispositivos.
 #### Guards, interceptor e decorators
 
 - `JwtAuthGuard` (`shared/guards`, `AuthGuard('jwt')` + `JwtStrategy`):
-  valida o Bearer token e coloca `{ userId, companyId, email, role }` em
-  `request.user`. Sem token ou com token inválido/expirado: 401.
+  valida o Bearer token, consulta o usuário no tenant e coloca
+  `{ userId, companyId, email, role }` atuais do banco em `request.user`.
+  Sem token, com token inválido/expirado, ou usuário bloqueado/deletado: 401.
+  Assim, bloqueio e deleção revogam o access token imediatamente, sem
+  esperar ele expirar.
 - `RolesGuard` (`shared/guards`, `@Roles('ADMIN', ...)`): lê os papéis
   exigidos via `Reflector`; sem papéis declarados, libera; sem usuário
   autenticado: 401; com papel insuficiente: 403.

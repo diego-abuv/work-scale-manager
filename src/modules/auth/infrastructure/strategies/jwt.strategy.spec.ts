@@ -1,85 +1,115 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { User } from '../../domain/user.entity.js';
+import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { JwtStrategy } from './jwt.strategy.js';
 
 const COMPANY_ID = 'c03843c5-1913-429f-9c46-574ecf64737f';
+const USER_ID = 'd03843c5-1913-429f-9c46-574ecf64737f';
 
-function createStrategy(): JwtStrategy {
+function createUser(isActive = true): User {
+  return User.create({
+    id: USER_ID,
+    email: 'ana@acme.com',
+    passwordHash: 'hash',
+    role: 'ADMIN',
+    isActive,
+  });
+}
+
+function createStrategy(user: User | null = createUser()): {
+  strategy: JwtStrategy;
+  repo: IUserRepository;
+} {
   const config = {
     get: () => 'test-jwt-secret-that-is-long-enough',
     getOrThrow: () => 'test-jwt-secret-that-is-long-enough',
   } as unknown as ConfigService;
-  return new JwtStrategy(config);
+  const repo = {
+    findById: vi.fn().mockResolvedValue(user),
+  } as unknown as IUserRepository;
+  return { strategy: new JwtStrategy(config, repo), repo };
 }
 
-describe('JwtStrategy', () => {
-  it('maps a valid payload to the authenticated user', () => {
-    const strategy = createStrategy();
+const PAYLOAD = {
+  sub: USER_ID,
+  companyId: COMPANY_ID,
+  email: 'old@acme.com',
+  role: 'HR',
+};
 
-    expect(
-      strategy.validate({
-        sub: 'd03843c5-1913-429f-9c46-574ecf64737f',
-        companyId: COMPANY_ID,
-        email: 'ana@acme.com',
-        role: 'HR',
-      }),
-    ).toEqual({
-      userId: 'd03843c5-1913-429f-9c46-574ecf64737f',
+describe('JwtStrategy', () => {
+  it('maps a valid payload using current email and role from the database', async () => {
+    const { strategy, repo } = createStrategy();
+
+    await expect(strategy.validate(PAYLOAD)).resolves.toEqual({
+      userId: USER_ID,
       companyId: COMPANY_ID,
       email: 'ana@acme.com',
-      role: 'HR',
+      role: 'ADMIN',
     });
+    expect(repo.findById).toHaveBeenCalledWith(USER_ID);
   });
 
-  it('rejects a payload with an invalid role', () => {
-    const strategy = createStrategy();
+  it('rejects a blocked user', async () => {
+    const { strategy } = createStrategy(createUser(false));
 
-    expect(() =>
-      strategy.validate({
-        sub: 'd03843c5-1913-429f-9c46-574ecf64737f',
-        companyId: COMPANY_ID,
-        email: 'ana@acme.com',
-        role: 'SUPERADMIN',
-      }),
-    ).toThrow(UnauthorizedException);
+    await expect(strategy.validate(PAYLOAD)).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
-  it('rejects a payload with an invalid subject', () => {
-    const strategy = createStrategy();
+  it('rejects a deleted user', async () => {
+    const { strategy } = createStrategy(null);
 
-    expect(() =>
+    await expect(strategy.validate(PAYLOAD)).rejects.toThrow(
+      UnauthorizedException,
+    );
+  });
+
+  it('rejects when the tenant lookup fails', async () => {
+    const { strategy, repo } = createStrategy();
+    vi.mocked(repo.findById).mockRejectedValue(new Error('table missing'));
+
+    await expect(strategy.validate(PAYLOAD)).rejects.toThrow(
+      UnauthorizedException,
+    );
+  });
+
+  it('rejects a payload with an invalid role', async () => {
+    const { strategy } = createStrategy();
+
+    await expect(
+      strategy.validate({ ...PAYLOAD, role: 'SUPERADMIN' }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('rejects a payload with an invalid subject', async () => {
+    const { strategy } = createStrategy();
+
+    await expect(
+      strategy.validate({ ...PAYLOAD, sub: 'not-a-uuid' }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('rejects a payload with an invalid company id', async () => {
+    const { strategy } = createStrategy();
+
+    await expect(
+      strategy.validate({ ...PAYLOAD, companyId: 'not-a-uuid' }),
+    ).rejects.toThrow();
+  });
+
+  it('rejects a payload missing the subject', async () => {
+    const { strategy } = createStrategy();
+
+    await expect(
       strategy.validate({
-        sub: 'not-a-uuid',
         companyId: COMPANY_ID,
         email: 'ana@acme.com',
         role: 'HR',
       }),
-    ).toThrow(UnauthorizedException);
-  });
-
-  it('rejects a payload with an invalid company id', () => {
-    const strategy = createStrategy();
-
-    expect(() =>
-      strategy.validate({
-        sub: 'd03843c5-1913-429f-9c46-574ecf64737f',
-        companyId: 'not-a-uuid',
-        email: 'ana@acme.com',
-        role: 'HR',
-      }),
-    ).toThrow();
-  });
-
-  it('rejects a payload missing the subject', () => {
-    const strategy = createStrategy();
-
-    expect(() =>
-      strategy.validate({
-        companyId: COMPANY_ID,
-        email: 'ana@acme.com',
-        role: 'HR',
-      }),
-    ).toThrow(UnauthorizedException);
+    ).rejects.toThrow(UnauthorizedException);
   });
 });

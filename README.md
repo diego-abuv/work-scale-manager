@@ -115,7 +115,9 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 As rotas de `/companies` exigem o header `x-admin-key` com o valor de
 `ADMIN_API_KEY` (admin global/operador). As rotas de tenant (`/auth/me`,
 `/auth/users` e `/auth/logout`) exigem JWT (`Authorization: Bearer <token>`); criar usuário
-exige `role: ADMIN`; listar usuários exige `ADMIN` ou `HR`.
+exige `role: ADMIN`; listar usuários exige `ADMIN` ou `HR`. O JWT é
+conferido contra o usuário atual do tenant a cada requisição: usuário
+bloqueado ou deletado perde o acesso imediatamente.
 
 `POST /auth/login` recebe `{ companyId, email, password }`: o `companyId` é
 o UUID da empresa (devolvido ao criar a empresa) e resolve o tenant — o

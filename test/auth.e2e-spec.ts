@@ -473,6 +473,70 @@ describe('Auth (e2e)', () => {
     await login(httpServer, companyId, 'ana@acme.com', 'new-secret123');
   });
 
+  it('rejects access tokens of blocked and deleted users immediately', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    await seedUser(
+      tenantPrisma,
+      companyId,
+      'admin@acme.com',
+      'secret123',
+      'ADMIN',
+    );
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'bia@acme.com', 'secret123', 'HR');
+    const adminToken = await login(
+      httpServer,
+      companyId,
+      'admin@acme.com',
+      'secret123',
+    );
+    const anaToken = await login(
+      httpServer,
+      companyId,
+      'ana@acme.com',
+      'secret123',
+    );
+    const biaToken = await login(
+      httpServer,
+      companyId,
+      'bia@acme.com',
+      'secret123',
+    );
+
+    const list = await request(httpServer)
+      .get('/auth/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const users = list.body as Array<{ id: string; email: string }>;
+    const ana = users.find((user) => user.email === 'ana@acme.com');
+    const bia = users.find((user) => user.email === 'bia@acme.com');
+
+    await request(httpServer)
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${anaToken}`)
+      .expect(200);
+
+    await request(httpServer)
+      .patch(`/auth/users/${ana?.id}/block`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    await request(httpServer)
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${anaToken}`)
+      .expect(401);
+
+    await request(httpServer)
+      .delete(`/auth/users/${bia?.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(204);
+
+    await request(httpServer)
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${biaToken}`)
+      .expect(401);
+  });
+
   it('forbids user creation for HR and for unauthenticated requests', async () => {
     const companyId = await createCompany(httpServer, 'acme');
     await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');

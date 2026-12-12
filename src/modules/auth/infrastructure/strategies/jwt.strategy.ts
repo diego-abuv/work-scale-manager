@@ -1,10 +1,13 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { AuthenticatedUser } from '../../../../shared/auth/authenticated-user.js';
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
+import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { USER_ROLES } from '../../domain/user.entity.js';
+import type { IUserRepository } from '../../domain/user.repository.port.js';
+import { USER_REPOSITORY } from '../../domain/user.repository.port.js';
 
 interface JwtPayload {
   sub?: unknown;
@@ -15,7 +18,10 @@ interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
-  constructor(configService: ConfigService) {
+  constructor(
+    configService: ConfigService,
+    @Inject(USER_REPOSITORY) private readonly repo: IUserRepository,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -23,7 +29,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     });
   }
 
-  validate(payload: JwtPayload): AuthenticatedUser {
+  async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
     if (
       !TenantSchema.isValidUuid(payload.sub) ||
       typeof payload.companyId !== 'string' ||
@@ -36,11 +42,26 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 
     TenantSchema.fromCompanyId(payload.companyId);
 
+    const user = await TenantContext.run(
+      { companyId: payload.companyId },
+      async () => {
+        try {
+          return await this.repo.findById(payload.sub as string);
+        } catch {
+          return null;
+        }
+      },
+    );
+
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException();
+    }
+
     return {
-      userId: payload.sub,
+      userId: user.id,
       companyId: payload.companyId,
-      email: payload.email,
-      role: payload.role as (typeof USER_ROLES)[number],
+      email: user.email,
+      role: user.role,
     };
   }
 }
