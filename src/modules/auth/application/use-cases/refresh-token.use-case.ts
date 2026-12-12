@@ -51,6 +51,7 @@ export class RefreshTokenUseCase {
             throw new InvalidRefreshTokenError();
           }
           if (stored.isRevoked()) {
+            await this.refreshRepo.revokeAllForUser(stored.userId);
             throw new RefreshTokenRevokedError();
           }
           if (stored.isExpired()) {
@@ -68,7 +69,6 @@ export class RefreshTokenUseCase {
           }
 
           stored.revoke();
-          await this.refreshRepo.revoke(stored);
 
           const pair = this.generator.generate();
           const replacement = RefreshToken.create({
@@ -77,7 +77,12 @@ export class RefreshTokenUseCase {
             tokenHash: pair.tokenHash,
             expiresAt: new Date(Date.now() + this.refreshTtlMs),
           });
-          await this.refreshRepo.create(replacement);
+          const rotated = await this.refreshRepo.rotate(stored, replacement);
+
+          if (!rotated) {
+            await this.refreshRepo.revokeAllForUser(user.id);
+            throw new RefreshTokenRevokedError();
+          }
 
           const payload: AuthTokenPayload = {
             userId: user.id,

@@ -632,7 +632,7 @@ describe('Auth (e2e)', () => {
     await request(httpServer)
       .post('/auth/refresh')
       .send({ companyId, refreshToken: rotatedBody.refreshToken })
-      .expect(200);
+      .expect(401);
   });
 
   it('rejects an unknown or expired refresh token with 401', async () => {
