@@ -73,6 +73,6 @@ describe('TenantInterceptor', () => {
         createContext({ companyId: 'not-a-uuid' }) as never,
         handler as never,
       ),
-    ).toThrow();
+    ).toThrow(UnauthorizedException);
   });
 });

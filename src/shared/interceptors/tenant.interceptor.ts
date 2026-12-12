@@ -22,7 +22,11 @@ export class TenantInterceptor implements NestInterceptor {
       throw new UnauthorizedException('Tenant not resolved');
     }
 
-    TenantSchema.fromCompanyId(companyId);
+    try {
+      TenantSchema.fromCompanyId(companyId);
+    } catch {
+      throw new UnauthorizedException('Tenant not resolved');
+    }
 
     return new Observable((subscriber) => {
       TenantContext.run({ companyId }, () => {
