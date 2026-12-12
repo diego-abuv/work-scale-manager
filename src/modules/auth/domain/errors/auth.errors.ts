@@ -54,6 +54,15 @@ export class RefreshTokenRevokedError extends Error {
   }
 }
 
+export class TenantNotProvisionedError extends Error {
+  constructor() {
+    super(
+      'Empresa não encontrada ou tenant não provisionado — crie a empresa primeiro',
+    );
+    this.name = 'TenantNotProvisionedError';
+  }
+}
+
 export class RefreshTokenInvalidTokenHashError extends Error {
   constructor() {
     super('Refresh token hash must not be empty');

@@ -87,4 +87,23 @@ describe('SeedAdminUseCase', () => {
       }),
     ).rejects.toThrow('database down');
   });
+
+  it('explains when the company does not exist or the tenant is not provisioned', async () => {
+    const { createUserUseCase, repo } = createMocks();
+    const failure = Object.assign(new Error('table does not exist'), {
+      code: 'P2021',
+    });
+    vi.mocked(createUserUseCase.execute).mockRejectedValue(failure);
+    const useCase = new SeedAdminUseCase(createUserUseCase, repo);
+
+    await expect(
+      useCase.execute({
+        companyId: COMPANY_ID,
+        email: 'admin@acme.com',
+        password: 'secret123',
+      }),
+    ).rejects.toThrow(
+      'Empresa não encontrada ou tenant não provisionado — crie a empresa primeiro',
+    );
+  });
 });
