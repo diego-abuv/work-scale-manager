@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
+import { isTenantTableNotFoundError } from '../../../../shared/tenant/tenant-table-not-found.js';
 import {
   TenantNotProvisionedError,
   UserEmailTakenError,
@@ -10,15 +11,6 @@ import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { USER_REPOSITORY } from '../../domain/user.repository.port.js';
 import type { SeedAdminCommand } from '../commands/seed-admin.command.js';
 import { CreateUserUseCase } from './create-user.use-case.js';
-
-function isTableNotFoundError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    error.code === 'P2021'
-  );
-}
 
 export interface SeedAdminResult {
   created: boolean;
@@ -66,7 +58,7 @@ export class SeedAdminUseCase {
         },
       );
     } catch (error) {
-      if (isTableNotFoundError(error)) {
+      if (isTenantTableNotFoundError(error)) {
         throw new TenantNotProvisionedError();
       }
 

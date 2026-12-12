@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
+import { isTenantTableNotFoundError } from '../../../../shared/tenant/tenant-table-not-found.js';
 import { InvalidCredentialsError } from '../../domain/errors/auth.errors.js';
 import type { IPasswordHasher } from '../../domain/password-hasher.port.js';
 import { PASSWORD_HASHER } from '../../domain/password-hasher.port.js';
@@ -44,43 +45,54 @@ export class LoginUseCase {
     TenantSchema.fromCompanyId(command.companyId);
     const email = command.email.trim().toLowerCase();
 
-    return TenantContext.run({ companyId: command.companyId }, async () => {
-      const user = await this.repo.findByEmail(email);
+    try {
+      return await TenantContext.run(
+        { companyId: command.companyId },
+        async () => {
+          const user = await this.repo.findByEmail(email);
 
-      if (!user) {
-        throw new InvalidCredentialsError();
-      }
+          if (!user) {
+            throw new InvalidCredentialsError();
+          }
 
-      const matches = await this.hasher.compare(
-        command.password,
-        user.passwordHash,
+          const matches = await this.hasher.compare(
+            command.password,
+            user.passwordHash,
+          );
+
+          if (!matches || !user.isActive) {
+            throw new InvalidCredentialsError();
+          }
+
+          const payload: AuthTokenPayload = {
+            userId: user.id,
+            companyId: command.companyId,
+            email: user.email,
+            role: user.role,
+          };
+          const accessToken = await this.issuer.sign(payload);
+
+          const pair = this.generator.generate();
+          const refreshToken = RefreshToken.create({
+            id: randomUUID(),
+            userId: user.id,
+            tokenHash: pair.tokenHash,
+            expiresAt: new Date(Date.now() + this.refreshTtlMs),
+          });
+          await this.refreshRepo.create(refreshToken);
+
+          return {
+            accessToken,
+            refreshToken: pair.token,
+          };
+        },
       );
-
-      if (!matches || !user.isActive) {
+    } catch (error) {
+      if (isTenantTableNotFoundError(error)) {
         throw new InvalidCredentialsError();
       }
 
-      const payload: AuthTokenPayload = {
-        userId: user.id,
-        companyId: command.companyId,
-        email: user.email,
-        role: user.role,
-      };
-      const accessToken = await this.issuer.sign(payload);
-
-      const pair = this.generator.generate();
-      const refreshToken = RefreshToken.create({
-        id: randomUUID(),
-        userId: user.id,
-        tokenHash: pair.tokenHash,
-        expiresAt: new Date(Date.now() + this.refreshTtlMs),
-      });
-      await this.refreshRepo.create(refreshToken);
-
-      return {
-        accessToken,
-        refreshToken: pair.token,
-      };
-    });
+      throw error;
+    }
   }
 }

@@ -136,6 +136,37 @@ describe('LoginUseCase', () => {
     expect(mocks.refreshRepo.create).not.toHaveBeenCalled();
   });
 
+  it('rejects with the generic error when the tenant is not provisioned', async () => {
+    const mocks = createMocks();
+    vi.mocked(mocks.repo.findByEmail).mockRejectedValue({ code: 'P2021' });
+    const useCase = createUseCase(mocks);
+
+    await expect(
+      useCase.execute({
+        companyId: COMPANY_ID,
+        email: 'ana@acme.com',
+        password: 'secret123',
+      }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+    expect(mocks.issuer.sign).not.toHaveBeenCalled();
+  });
+
+  it('propagates unexpected repository errors', async () => {
+    const mocks = createMocks();
+    const failure = new Error('connection refused');
+    vi.mocked(mocks.repo.findByEmail).mockRejectedValue(failure);
+    const useCase = createUseCase(mocks);
+
+    await expect(
+      useCase.execute({
+        companyId: COMPANY_ID,
+        email: 'ana@acme.com',
+        password: 'secret123',
+      }),
+    ).rejects.toBe(failure);
+  });
+
   it('rejects an invalid company id before touching the repository', async () => {
     const mocks = createMocks();
     const useCase = createUseCase(mocks);

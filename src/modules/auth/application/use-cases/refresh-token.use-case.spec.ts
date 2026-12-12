@@ -169,6 +169,45 @@ describe('RefreshTokenUseCase', () => {
     expect(issuer.sign).not.toHaveBeenCalled();
   });
 
+  it('rejects with the generic error when the tenant is not provisioned', async () => {
+    const { refreshRepo, userRepo, issuer, generator } = createMocks();
+    vi.mocked(generator.hash).mockReturnValue('stored-hash');
+    vi.mocked(refreshRepo.findByTokenHash).mockRejectedValue({
+      code: 'P2021',
+    });
+    const useCase = new RefreshTokenUseCase(
+      refreshRepo,
+      userRepo,
+      issuer,
+      generator,
+      SEVEN_DAYS_MS,
+    );
+
+    await expect(
+      useCase.execute({ companyId: COMPANY_ID, refreshToken: 'old' }),
+    ).rejects.toBeInstanceOf(InvalidRefreshTokenError);
+
+    expect(issuer.sign).not.toHaveBeenCalled();
+  });
+
+  it('propagates unexpected repository errors', async () => {
+    const { refreshRepo, userRepo, issuer, generator } = createMocks();
+    const failure = new Error('connection refused');
+    vi.mocked(generator.hash).mockReturnValue('stored-hash');
+    vi.mocked(refreshRepo.findByTokenHash).mockRejectedValue(failure);
+    const useCase = new RefreshTokenUseCase(
+      refreshRepo,
+      userRepo,
+      issuer,
+      generator,
+      SEVEN_DAYS_MS,
+    );
+
+    await expect(
+      useCase.execute({ companyId: COMPANY_ID, refreshToken: 'old' }),
+    ).rejects.toBe(failure);
+  });
+
   it('rejects when the token owner no longer exists', async () => {
     const { refreshRepo, userRepo, issuer, generator } = createMocks();
     vi.mocked(generator.hash).mockReturnValue('stored-hash');

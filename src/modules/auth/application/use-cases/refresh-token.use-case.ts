@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
+import { isTenantTableNotFoundError } from '../../../../shared/tenant/tenant-table-not-found.js';
 import { RefreshToken } from '../../domain/refresh-token.entity.js';
 import {
   InvalidRefreshTokenError,
@@ -39,54 +40,65 @@ export class RefreshTokenUseCase {
   async execute(command: RefreshTokenCommand): Promise<LoginResult> {
     TenantSchema.fromCompanyId(command.companyId);
 
-    return TenantContext.run({ companyId: command.companyId }, async () => {
-      const tokenHash = this.generator.hash(command.refreshToken);
-      const stored = await this.refreshRepo.findByTokenHash(tokenHash);
+    try {
+      return await TenantContext.run(
+        { companyId: command.companyId },
+        async () => {
+          const tokenHash = this.generator.hash(command.refreshToken);
+          const stored = await this.refreshRepo.findByTokenHash(tokenHash);
 
-      if (!stored) {
+          if (!stored) {
+            throw new InvalidRefreshTokenError();
+          }
+          if (stored.isRevoked()) {
+            throw new RefreshTokenRevokedError();
+          }
+          if (stored.isExpired()) {
+            throw new InvalidRefreshTokenError();
+          }
+
+          const user = await this.userRepo.findById(stored.userId);
+
+          if (!user) {
+            throw new InvalidRefreshTokenError();
+          }
+          if (!user.isActive) {
+            await this.refreshRepo.revokeAllForUser(user.id);
+            throw new InvalidRefreshTokenError();
+          }
+
+          stored.revoke();
+          await this.refreshRepo.revoke(stored);
+
+          const pair = this.generator.generate();
+          const replacement = RefreshToken.create({
+            id: randomUUID(),
+            userId: user.id,
+            tokenHash: pair.tokenHash,
+            expiresAt: new Date(Date.now() + this.refreshTtlMs),
+          });
+          await this.refreshRepo.create(replacement);
+
+          const payload: AuthTokenPayload = {
+            userId: user.id,
+            companyId: command.companyId,
+            email: user.email,
+            role: user.role,
+          };
+          const accessToken = await this.issuer.sign(payload);
+
+          return {
+            accessToken,
+            refreshToken: pair.token,
+          };
+        },
+      );
+    } catch (error) {
+      if (isTenantTableNotFoundError(error)) {
         throw new InvalidRefreshTokenError();
       }
-      if (stored.isRevoked()) {
-        throw new RefreshTokenRevokedError();
-      }
-      if (stored.isExpired()) {
-        throw new InvalidRefreshTokenError();
-      }
 
-      const user = await this.userRepo.findById(stored.userId);
-
-      if (!user) {
-        throw new InvalidRefreshTokenError();
-      }
-      if (!user.isActive) {
-        await this.refreshRepo.revokeAllForUser(user.id);
-        throw new InvalidRefreshTokenError();
-      }
-
-      stored.revoke();
-      await this.refreshRepo.revoke(stored);
-
-      const pair = this.generator.generate();
-      const replacement = RefreshToken.create({
-        id: randomUUID(),
-        userId: user.id,
-        tokenHash: pair.tokenHash,
-        expiresAt: new Date(Date.now() + this.refreshTtlMs),
-      });
-      await this.refreshRepo.create(replacement);
-
-      const payload: AuthTokenPayload = {
-        userId: user.id,
-        companyId: command.companyId,
-        email: user.email,
-        role: user.role,
-      };
-      const accessToken = await this.issuer.sign(payload);
-
-      return {
-        accessToken,
-        refreshToken: pair.token,
-      };
-    });
+      throw error;
+    }
   }
 }
