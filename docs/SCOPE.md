@@ -283,10 +283,13 @@ já é a chave do schema. Buscar o usuário em todos os tenants a partir só do
 e-mail foi descartado: exigiria varrer schemas e vazaria se o e-mail existia
 em outra empresa.
 
-O `LoginUseCase` executa dentro de `TenantContext.run({ companyId })` — é o
-único lugar que popula o contexto a partir do corpo da requisição, e não do
-JWT. Todas as demais rotas de tenant populam o contexto no
-`TenantInterceptor`, a partir do JWT já validado.
+As rotas públicas de auth (`POST /auth/login` e `POST /auth/refresh`)
+populam o `TenantContext` a partir do `companyId` do corpo da requisição,
+pois não há JWT para resolver o tenant — os use cases de login e refresh
+executam dentro de `TenantContext.run({ companyId })`. As rotas autenticadas
+de tenant populam o contexto no `TenantInterceptor`, a partir do JWT já
+validado; os use cases dessas rotas também executam dentro de
+`TenantContext.run` com o mesmo `companyId`, como defesa em profundidade.
 
 #### JWT
 
