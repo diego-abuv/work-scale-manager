@@ -10,10 +10,22 @@ import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { User } from '../../domain/user.entity.js';
 import { toDomain, toPersistence } from '../mappers/user.mapper.js';
 
+function isEmployeeForeignKeyError(
+  error: Prisma.PrismaClientKnownRequestError,
+): boolean {
+  const meta = error.meta as
+    { field_name?: unknown; constraint?: unknown } | undefined;
+  const field = meta?.field_name ?? meta?.constraint;
+
+  return typeof field === 'string' && field.includes('employeeId');
+}
+
 export function translateUserPrismaError(error: unknown): never {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === 'P2002') throw new UserEmailTakenError();
-    if (error.code === 'P2003') throw new UserEmployeeNotFoundError();
+    if (error.code === 'P2003' && isEmployeeForeignKeyError(error)) {
+      throw new UserEmployeeNotFoundError();
+    }
     if (error.code === 'P2025') throw new UserNotFoundError();
   }
 

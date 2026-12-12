@@ -126,18 +126,35 @@ describe('PrismaUserRepository', () => {
     );
   });
 
-  it('maps P2003 to UserEmployeeNotFoundError on create', async () => {
+  it('maps the employeeId P2003 to UserEmployeeNotFoundError on create', async () => {
     const { repo, userClient } = createRepository();
     vi.mocked(userClient.create).mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('database error', {
         code: 'P2003',
         clientVersion: '7.10.1',
+        meta: { field_name: 'User_employeeId_fkey' },
       }),
     );
 
     await expect(repo.create(createUser())).rejects.toThrow(
       UserEmployeeNotFoundError,
     );
+  });
+
+  it.each([
+    { field_name: 'User_departmentId_fkey' },
+    { constraint: 'User_departmentId_fkey' },
+    undefined,
+  ])('propagates a P2003 from another constraint (%o)', async (meta) => {
+    const { repo, userClient } = createRepository();
+    const failure = new Prisma.PrismaClientKnownRequestError('database error', {
+      code: 'P2003',
+      clientVersion: '7.10.1',
+      meta,
+    });
+    vi.mocked(userClient.create).mockRejectedValue(failure);
+
+    await expect(repo.create(createUser())).rejects.toBe(failure);
   });
 
   it('updates a user and maps P2025 to UserNotFoundError', async () => {
