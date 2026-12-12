@@ -185,6 +185,23 @@ function parseBoundedInteger(
   return parsed;
 }
 
+function parseBooleanFlag(
+  value: unknown,
+  errors: string[],
+  name: string,
+  defaultValue: boolean,
+): boolean {
+  if (value === undefined) return defaultValue;
+
+  const text = asString(value);
+  if (text !== 'true' && text !== 'false') {
+    errors.push(`${name} must be either "true" or "false"`);
+    return defaultValue;
+  }
+
+  return text === 'true';
+}
+
 export function validateEnv(
   config: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -229,6 +246,12 @@ export function validateEnv(
     1,
     86400,
   );
+  const autoReprovisionOnBoot = parseBooleanFlag(
+    config.AUTO_REPROVISION_ON_BOOT,
+    errors,
+    'AUTO_REPROVISION_ON_BOOT',
+    true,
+  );
   const tenantMigrationSchema = parseTenantMigrationSchema(
     config.TENANT_MIGRATION_SCHEMA,
     errors,
@@ -250,6 +273,7 @@ export function validateEnv(
     AUTH_LOGIN_RATE_LIMIT: authLoginRateLimit,
     AUTH_REFRESH_RATE_LIMIT: authRefreshRateLimit,
     AUTH_RATE_LIMIT_TTL_SECONDS: authRateLimitTtlSeconds,
+    AUTO_REPROVISION_ON_BOOT: autoReprovisionOnBoot,
     ...(tenantMigrationSchema === undefined
       ? {}
       : { TENANT_MIGRATION_SCHEMA: tenantMigrationSchema }),

@@ -8,3 +8,4 @@ process.env.JWT_REFRESH_EXPIRES_IN ??= '7d';
 process.env.ADMIN_API_KEY ??= 'test-admin-key-1234';
 process.env.AUTH_LOGIN_RATE_LIMIT ??= '10000';
 process.env.AUTH_REFRESH_RATE_LIMIT ??= '10000';
+process.env.AUTO_REPROVISION_ON_BOOT ??= 'false';

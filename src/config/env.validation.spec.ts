@@ -28,6 +28,7 @@ describe('validateEnv', () => {
       AUTH_LOGIN_RATE_LIMIT: 10,
       AUTH_REFRESH_RATE_LIMIT: 30,
       AUTH_RATE_LIMIT_TTL_SECONDS: 60,
+      AUTO_REPROVISION_ON_BOOT: true,
     });
     expect(result.TENANT_MIGRATION_SCHEMA).toBeUndefined();
   });
@@ -187,6 +188,16 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({ ...validConfig(), AUTH_RATE_LIMIT_TTL_SECONDS: '-1' }),
     ).toThrow(/AUTH_RATE_LIMIT_TTL_SECONDS/);
+  });
+
+  it('parses AUTO_REPROVISION_ON_BOOT and rejects invalid values', () => {
+    expect(
+      validateEnv({ ...validConfig(), AUTO_REPROVISION_ON_BOOT: 'false' })
+        .AUTO_REPROVISION_ON_BOOT,
+    ).toBe(false);
+    expect(() =>
+      validateEnv({ ...validConfig(), AUTO_REPROVISION_ON_BOOT: 'yes' }),
+    ).toThrow(/AUTO_REPROVISION_ON_BOOT/);
   });
 
   it('aggregates multiple errors', () => {
