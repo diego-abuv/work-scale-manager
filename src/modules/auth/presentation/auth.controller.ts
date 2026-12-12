@@ -4,6 +4,9 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
   Post,
   UnauthorizedException,
   UseGuards,
@@ -26,11 +29,13 @@ import { JwtAuthGuard } from '../../../shared/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../shared/guards/roles.guard.js';
 import { TenantInterceptor } from '../../../shared/interceptors/tenant.interceptor.js';
 import { LogInterceptor } from '../../../shared/logger/logger.interceptor.js';
+import { BlockUserUseCase } from '../application/use-cases/block-user.use-case.js';
 import { CreateUserUseCase } from '../application/use-cases/create-user.use-case.js';
 import { ListUsersUseCase } from '../application/use-cases/list-users.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
 import { RefreshTokenUseCase } from '../application/use-cases/refresh-token.use-case.js';
+import { UnblockUserUseCase } from '../application/use-cases/unblock-user.use-case.js';
 import { mapAuthError } from './auth-error.mapper.js';
 import {
   AuthMeResponseDto,
@@ -55,6 +60,8 @@ export class AuthController {
     private readonly loginUseCase: LoginUseCase,
     private readonly createUserUseCase: CreateUserUseCase,
     private readonly listUsersUseCase: ListUsersUseCase,
+    private readonly blockUserUseCase: BlockUserUseCase,
+    private readonly unblockUserUseCase: UnblockUserUseCase,
     private readonly refreshTokenUseCase: RefreshTokenUseCase,
     private readonly logoutUseCase: LogoutUseCase,
     private readonly configService: ConfigService,
@@ -189,6 +196,69 @@ export class AuthController {
       const users = await this.listUsersUseCase.execute({ companyId });
 
       return users.map(toUserResponse);
+    } catch (error) {
+      mapAuthError(error);
+    }
+  }
+
+  @Patch('users/:id/block')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseInterceptors(TenantInterceptor)
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Bloquear usuario do tenant (ADMIN)' })
+  @ApiResponse({ status: 200, description: 'Usuario bloqueado' })
+  @ApiResponse({ status: 400, description: 'Nao pode bloquear a si mesmo' })
+  @ApiResponse({ status: 401, description: 'Nao autenticado' })
+  @ApiResponse({ status: 403, description: 'Sem permissao' })
+  @ApiResponse({ status: 404, description: 'Usuario nao encontrado' })
+  async blockUser(
+    @CurrentUser() actor: AuthenticatedUser | undefined,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<UserResponseDto> {
+    if (!actor) {
+      throw new UnauthorizedException();
+    }
+
+    try {
+      const user = await this.blockUserUseCase.execute({
+        companyId: actor.companyId,
+        actorId: actor.userId,
+        userId: id,
+      });
+
+      return toUserResponse(user);
+    } catch (error) {
+      mapAuthError(error);
+    }
+  }
+
+  @Patch('users/:id/unblock')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseInterceptors(TenantInterceptor)
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Desbloquear usuario do tenant (ADMIN)' })
+  @ApiResponse({ status: 200, description: 'Usuario desbloqueado' })
+  @ApiResponse({ status: 401, description: 'Nao autenticado' })
+  @ApiResponse({ status: 403, description: 'Sem permissao' })
+  @ApiResponse({ status: 404, description: 'Usuario nao encontrado' })
+  async unblockUser(
+    @CurrentUser() actor: AuthenticatedUser | undefined,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<UserResponseDto> {
+    if (!actor) {
+      throw new UnauthorizedException();
+    }
+
+    try {
+      const user = await this.unblockUserUseCase.execute({
+        companyId: actor.companyId,
+        actorId: actor.userId,
+        userId: id,
+      });
+
+      return toUserResponse(user);
     } catch (error) {
       mapAuthError(error);
     }

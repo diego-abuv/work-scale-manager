@@ -5,12 +5,14 @@ import { PassportModule } from '@nestjs/passport';
 import { PrismaModule } from '../../infra/prisma/prisma.module.js';
 import { TenantInterceptor } from '../../shared/interceptors/tenant.interceptor.js';
 import { LogInterceptor } from '../../shared/logger/logger.interceptor.js';
+import { BlockUserUseCase } from './application/use-cases/block-user.use-case.js';
 import { CreateUserUseCase } from './application/use-cases/create-user.use-case.js';
 import { ListUsersUseCase } from './application/use-cases/list-users.use-case.js';
 import { LoginUseCase } from './application/use-cases/login.use-case.js';
 import { LogoutUseCase } from './application/use-cases/logout.use-case.js';
 import { RefreshTokenUseCase } from './application/use-cases/refresh-token.use-case.js';
 import { SeedAdminUseCase } from './application/use-cases/seed-admin.use-case.js';
+import { UnblockUserUseCase } from './application/use-cases/unblock-user.use-case.js';
 import { durationToMilliseconds } from './domain/duration.js';
 import { PASSWORD_HASHER } from './domain/password-hasher.port.js';
 import {
@@ -52,6 +54,8 @@ import { AuthController } from './presentation/auth.controller.js';
     LoginUseCase,
     CreateUserUseCase,
     ListUsersUseCase,
+    BlockUserUseCase,
+    UnblockUserUseCase,
     RefreshTokenUseCase,
     LogoutUseCase,
     SeedAdminUseCase,

@@ -319,6 +319,13 @@ token continua válido até expirar (é curto, padrão `1h`). Não há detecçã
 de reuso de refresh token nem revogação em massa por usuário — ficam como
 evolução futura.
 
+#### Bloqueio de usuário
+
+`PATCH /auth/users/:id/block` e `PATCH /auth/users/:id/unblock` (só `ADMIN`)
+alternam `User.isActive`; bloquear é idempotente, revoga todos os refresh
+tokens do usuário e o ADMIN não pode bloquear a si mesmo. Usuário bloqueado
+não faz login (401 genérico, sem revelar o bloqueio) nem renova o refresh.
+
 #### Guards, interceptor e decorators
 
 - `JwtAuthGuard` (`shared/guards`, `AuthGuard('jwt')` + `JwtStrategy`):
@@ -347,6 +354,8 @@ evolução futura.
 | `GET /auth/me`      | JWT + `TenantInterceptor`                                                |
 | `POST /auth/users`  | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`                       |
 | `GET /auth/users`   | JWT + `RolesGuard` (`ADMIN`/`HR`) + `TenantInterceptor`                  |
+| `PATCH /auth/users/:id/block` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`             |
+| `PATCH /auth/users/:id/unblock` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`           |
 | `/companies` (todas)| Chave de admin global (`x-admin-key` = `ADMIN_API_KEY`)                  |
 
 O admin global não é um usuário de tenant: é o operador da plataforma,
@@ -402,7 +411,7 @@ existente. A senha é recebida por argumento CLI e nunca é logada.
 
 **Por tenant (`tenant_` + UUID sem hífens):**
 
-- `User` — `email` (unique), `passwordHash`, `role` (ADMIN/HR/EMPLOYEE),
+- `User` — `email` (unique), `passwordHash`, `role` (ADMIN/HR/EMPLOYEE), `isActive` (bloqueio de acesso),
   `employeeId?` (relação 1:1 opcional com Employee). Credenciais ficam dentro do
   tenant: um usuário pertence a uma única empresa.
 - `RefreshToken` — `tokenHash` (unique, SHA-256 do token opaco), `userId`,

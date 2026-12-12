@@ -44,11 +44,13 @@ function createMocks() {
     findByTokenHash: vi.fn(),
     create: vi.fn(),
     revoke: vi.fn(),
+    revokeAllForUser: vi.fn(),
   };
   const userRepo: IUserRepository = {
     findByEmail: vi.fn(),
     findById: vi.fn(),
     findAll: vi.fn(),
+    update: vi.fn(),
     create: vi.fn(),
   };
   const issuer: ITokenIssuer = { sign: vi.fn() };

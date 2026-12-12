@@ -7,4 +7,5 @@ export interface IUserRepository {
   findById(id: string): Promise<User | null>;
   create(user: User): Promise<User>;
   findAll(): Promise<User[]>;
+  update(user: User): Promise<User>;
 }

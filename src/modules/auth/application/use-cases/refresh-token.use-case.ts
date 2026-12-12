@@ -58,6 +58,10 @@ export class RefreshTokenUseCase {
       if (!user) {
         throw new InvalidRefreshTokenError();
       }
+      if (!user.isActive) {
+        await this.refreshRepo.revokeAllForUser(user.id);
+        throw new InvalidRefreshTokenError();
+      }
 
       stored.revoke();
       await this.refreshRepo.revoke(stored);

@@ -25,6 +25,7 @@ function createMocks() {
     findByTokenHash: vi.fn(),
     create: vi.fn(),
     revoke: vi.fn(),
+    revokeAllForUser: vi.fn(),
   };
   const generator: IRefreshTokenGenerator = {
     generate: vi.fn(),

@@ -10,6 +10,7 @@ function createRecord(): PrismaUser {
     passwordHash: 'hash',
     role: 'HR',
     employeeId: null,
+    isActive: true,
     createdAt: new Date('2026-01-01T10:00:00.000Z'),
     updatedAt: new Date('2026-01-02T10:00:00.000Z'),
   };
@@ -34,6 +35,7 @@ describe('user mapper', () => {
       passwordHash: 'hash',
       role: 'HR',
       employeeId: null,
+      isActive: true,
     });
   });
 });

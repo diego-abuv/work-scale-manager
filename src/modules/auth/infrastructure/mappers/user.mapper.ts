@@ -8,6 +8,7 @@ export function toDomain(record: PrismaUser): User {
     passwordHash: record.passwordHash,
     role: record.role,
     employeeId: record.employeeId,
+    isActive: record.isActive,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   });
@@ -19,6 +20,7 @@ export function toPersistence(user: User): {
   passwordHash: string;
   role: UserRole;
   employeeId: string | null;
+  isActive: boolean;
 } {
   return {
     id: user.id,
@@ -26,5 +28,6 @@ export function toPersistence(user: User): {
     passwordHash: user.passwordHash,
     role: user.role,
     employeeId: user.employeeId,
+    isActive: user.isActive,
   };
 }

@@ -32,4 +32,11 @@ export class PrismaRefreshTokenRepository implements IRefreshTokenRepository {
 
     return toDomain(updated);
   }
+
+  async revokeAllForUser(userId: string): Promise<void> {
+    await this.tenantPrisma.client.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
 }

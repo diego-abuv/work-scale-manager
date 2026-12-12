@@ -56,7 +56,7 @@ export class LoginUseCase {
         user.passwordHash,
       );
 
-      if (!matches) {
+      if (!matches || !user.isActive) {
         throw new InvalidCredentialsError();
       }
 

@@ -16,6 +16,7 @@ function createRecord(): PrismaUser {
     passwordHash: 'hash',
     role: 'HR',
     employeeId: null,
+    isActive: true,
     createdAt: new Date('2026-01-01T10:00:00.000Z'),
     updatedAt: new Date('2026-01-02T10:00:00.000Z'),
   };
@@ -26,6 +27,7 @@ function createRepository() {
     findUnique: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
   };
   const tenantPrisma = {
     client: { user: userClient },
@@ -104,6 +106,7 @@ describe('PrismaUserRepository', () => {
         passwordHash: 'hash',
         role: 'HR',
         employeeId: null,
+        isActive: true,
       },
     });
   });
@@ -134,5 +137,37 @@ describe('PrismaUserRepository', () => {
     await expect(repo.create(createUser())).rejects.toThrow(
       UserEmployeeNotFoundError,
     );
+  });
+
+  it('updates a user and maps P2025 to UserNotFoundError', async () => {
+    const { repo, userClient } = createRepository();
+    vi.mocked(userClient.update).mockResolvedValue({
+      ...createRecord(),
+      isActive: false,
+    });
+    const user = createUser();
+    user.block();
+
+    const updated = await repo.update(user);
+
+    expect(updated.isActive).toBe(false);
+    expect(userClient.update).toHaveBeenCalledWith({
+      where: { id: user.id },
+      data: {
+        email: 'ana@acme.com',
+        passwordHash: 'hash',
+        role: 'HR',
+        employeeId: null,
+        isActive: false,
+      },
+    });
+
+    vi.mocked(userClient.update).mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('database error', {
+        code: 'P2025',
+        clientVersion: '7.10.1',
+      }),
+    );
+    await expect(repo.update(user)).rejects.toThrow('User not found');
   });
 });

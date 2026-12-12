@@ -48,6 +48,25 @@ export class PrismaUserRepository implements IUserRepository {
     return records.map(toDomain);
   }
 
+  async update(user: User): Promise<User> {
+    try {
+      const updated = await this.tenantPrisma.client.user.update({
+        where: { id: user.id },
+        data: {
+          email: user.email,
+          passwordHash: user.passwordHash,
+          role: user.role,
+          employeeId: user.employeeId,
+          isActive: user.isActive,
+        },
+      });
+
+      return toDomain(updated);
+    } catch (error) {
+      translateUserPrismaError(error);
+    }
+  }
+
   async create(user: User): Promise<User> {
     try {
       const created = await this.tenantPrisma.client.user.create({

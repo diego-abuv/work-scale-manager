@@ -6,4 +6,5 @@ export interface IRefreshTokenRepository {
   findByTokenHash(tokenHash: string): Promise<RefreshToken | null>;
   create(token: RefreshToken): Promise<RefreshToken>;
   revoke(token: RefreshToken): Promise<RefreshToken>;
+  revokeAllForUser(userId: string): Promise<void>;
 }

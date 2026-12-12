@@ -26,6 +26,13 @@ export class UserEmployeeNotFoundError extends Error {
   }
 }
 
+export class CannotBlockSelfError extends Error {
+  constructor() {
+    super('You cannot block your own user');
+    this.name = 'CannotBlockSelfError';
+  }
+}
+
 export class UserInvalidEmailError extends Error {
   constructor() {
     super('User email must be a valid email address');

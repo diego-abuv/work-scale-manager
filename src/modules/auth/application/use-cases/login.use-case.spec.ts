@@ -29,6 +29,7 @@ function createMocks() {
     findByEmail: vi.fn(),
     findById: vi.fn(),
     findAll: vi.fn(),
+    update: vi.fn(),
     create: vi.fn(),
   };
   const hasher: IPasswordHasher = { hash: vi.fn(), compare: vi.fn() };
@@ -37,6 +38,7 @@ function createMocks() {
     findByTokenHash: vi.fn(),
     create: vi.fn(),
     revoke: vi.fn(),
+    revokeAllForUser: vi.fn(),
   };
   const generator: IRefreshTokenGenerator = {
     generate: vi.fn(),

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InvalidTenantSchemaError } from '../../../shared/tenant/tenant.errors.js';
 import {
+  CannotBlockSelfError,
   InvalidCredentialsError,
   InvalidRefreshTokenError,
   RefreshTokenInvalidExpiresAtError,
@@ -30,6 +31,9 @@ export function mapAuthError(error: unknown): never {
     error instanceof RefreshTokenRevokedError
   ) {
     throw new UnauthorizedException(error.message);
+  }
+  if (error instanceof CannotBlockSelfError) {
+    throw new BadRequestException(error.message);
   }
   if (error instanceof UserNotFoundError) {
     throw new NotFoundException(error.message);

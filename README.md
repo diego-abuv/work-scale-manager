@@ -100,6 +100,8 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 | `GET`    | `/auth/me`                 | Usuário autenticado e tenant atual  |
 | `POST`   | `/auth/users`              | Criar usuário no tenant (ADMIN)     |
 | `GET`    | `/auth/users`              | Lista usuários do tenant (ADMIN/HR) |
+| `PATCH`  | `/auth/users/:id/block`    | Bloqueia usuário do tenant (ADMIN)  |
+| `PATCH`  | `/auth/users/:id/unblock`  | Desbloqueia usuário do tenant (ADMIN) |
 | `GET`    | `/companies`               | Lista empresas (chave de admin)     |
 | `POST`   | `/companies`               | Cria empresa e provisiona o tenant  |
 | `GET`    | `/companies/:id`           | Busca empresa por ID                |

@@ -33,6 +33,7 @@ model User {
   passwordHash  String
   role          Role
   employeeId    String?        @unique @db.Uuid
+  isActive      Boolean        @default(true)
   employee      Employee?      @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   refreshTokens RefreshToken[]
   createdAt     DateTime       @default(now())
