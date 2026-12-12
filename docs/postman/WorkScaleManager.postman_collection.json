@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b1c6f0a2-7d43-4a9e-9f6a-1f5a3c9d2e77",
     "name": "Work Scale Manager",
-    "description": "Colecao de todas as rotas da API. Use o Collection Runner para executar na ordem das pastas. A criacao de empresa provisiona o tenant de verdade (cria schema no Postgres).",
+    "description": "Colecao de todas as rotas da API. Use o Collection Runner para executar na ordem das pastas. A criacao de empresa provisiona o tenant de verdade (cria schema no Postgres). Preencha adminApiKey com o mesmo valor de ADMIN_API_KEY do .env. O login requer o primeiro ADMIN criado com npm run seed:admin.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -16,8 +16,12 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/health",
-              "host": ["{{baseUrl}}"],
-              "path": ["health"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
             },
             "description": "Health check da aplicacao."
           },
@@ -49,16 +53,33 @@
           "name": "POST /companies (cria e provisiona)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"ACME Empresarial\",\n  \"slug\": \"acme-{{$timestamp}}\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/companies",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies"
+              ]
             },
             "description": "Cria a empresa como PENDING, provisiona o schema tenant_<uuid> e retorna ACTIVE. Captura companyId e companySlug nas variaveis da colecao."
           },
@@ -90,11 +111,20 @@
           "name": "GET /companies",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies"
+              ]
             },
             "description": "Lista todas as empresas."
           },
@@ -120,11 +150,21 @@
           "name": "GET /companies/:id",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies/{{companyId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "{{companyId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companyId}}"
+              ]
             },
             "description": "Busca a empresa pelo id capturado na criacao."
           },
@@ -146,11 +186,22 @@
           "name": "GET /companies/slug/:slug",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies/slug/{{companySlug}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "slug", "{{companySlug}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "slug",
+                "{{companySlug}}"
+              ]
             },
             "description": "Busca a empresa pelo slug capturado na criacao."
           },
@@ -172,16 +223,34 @@
           "name": "PATCH /companies/:id",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"ACME Empresarial Atualizada\",\n  \"slug\": \"acme-updated-{{$timestamp}}\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/companies/{{companyId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "{{companyId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companyId}}"
+              ]
             },
             "description": "Atualiza nome e slug. Atualiza companySlug com o novo valor."
           },
@@ -206,11 +275,22 @@
           "name": "POST /companies/:id/provision (idempotente)",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies/{{companyId}}/provision",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "{{companyId}}", "provision"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companyId}}",
+                "provision"
+              ]
             },
             "description": "Reprovisiona uma empresa ja ACTIVE; deve ser idempotente e responder 200."
           },
@@ -232,11 +312,21 @@
           "name": "DELETE /companies/:id",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies/{{companyId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "{{companyId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companyId}}"
+              ]
             },
             "description": "Remove a empresa. O schema tenant_<uuid> NAO e removido automaticamente."
           },
@@ -262,16 +352,33 @@
           "name": "POST /companies (slug duplicado) - expect 409",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Duplicada Um\",\n  \"slug\": \"{{duplicateSlug}}\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/companies",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies"
+              ]
             },
             "description": "Primeira criacao com o slug reservado; deve responder 201."
           },
@@ -302,16 +409,33 @@
           "name": "POST /companies (slug duplicado de novo) - expect 409",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Duplicada Dois\",\n  \"slug\": \"{{duplicateSlug}}\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/companies",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies"
+              ]
             },
             "description": "Mesmo slug; deve responder 409 Conflict."
           },
@@ -332,16 +456,33 @@
           "name": "POST /companies (payload invalido) - expect 400",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"A\",\n  \"slug\": \"Slug Invalido!\"\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/companies",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies"
+              ]
             },
             "description": "Nome curto e slug fora do kebab-case; deve responder 400."
           },
@@ -362,11 +503,21 @@
           "name": "GET /companies/:id (uuid invalido) - expect 400",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies/nao-e-uuid",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "nao-e-uuid"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "nao-e-uuid"
+              ]
             },
             "description": "UUID invalido no path; deve responder 400."
           },
@@ -387,11 +538,21 @@
           "name": "GET /companies/:id (inexistente) - expect 404",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies/c03843c5-1913-429f-9c46-574ecf64737f",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "c03843c5-1913-429f-9c46-574ecf64737f"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "c03843c5-1913-429f-9c46-574ecf64737f"
+              ]
             },
             "description": "UUID valido sem empresa; deve responder 404."
           },
@@ -412,11 +573,22 @@
           "name": "GET /companies/slug/:slug (inexistente) - expect 404",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies/slug/slug-que-nao-existe",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "slug", "slug-que-nao-existe"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "slug",
+                "slug-que-nao-existe"
+              ]
             },
             "description": "Slug sem empresa; deve responder 404."
           },
@@ -437,16 +609,34 @@
           "name": "PATCH /companies/:id (payload vazio) - expect 400",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/companies/{{errorCompanyId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "{{errorCompanyId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{errorCompanyId}}"
+              ]
             },
             "description": "Update vazio em empresa existente; a entidade rejeita com 400."
           },
@@ -467,11 +657,22 @@
           "name": "POST /companies/:id/provision (inexistente) - expect 404",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies/c03843c5-1913-429f-9c46-574ecf64737f/provision",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "c03843c5-1913-429f-9c46-574ecf64737f", "provision"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "c03843c5-1913-429f-9c46-574ecf64737f",
+                "provision"
+              ]
             },
             "description": "Provisionamento de empresa inexistente; deve responder 404."
           },
@@ -492,11 +693,21 @@
           "name": "DELETE /companies/:id (inexistente) - expect 404",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies/c03843c5-1913-429f-9c46-574ecf64737f",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "c03843c5-1913-429f-9c46-574ecf64737f"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "c03843c5-1913-429f-9c46-574ecf64737f"
+              ]
             },
             "description": "Remocao de empresa inexistente; deve responder 404."
           },
@@ -517,11 +728,21 @@
           "name": "DELETE /companies/:id (cleanup) - expect 200",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "x-admin-key",
+                "value": "{{adminApiKey}}"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/companies/{{errorCompanyId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["companies", "{{errorCompanyId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{errorCompanyId}}"
+              ]
             },
             "description": "Remove a empresa criada nos casos de erro. O schema tenant permanece."
           },
@@ -533,6 +754,691 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth - Fluxo principal",
+      "item": [
+        {
+          "name": "POST /auth/login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyId\": \"{{companyId}}\",\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Login no tenant. Requer o primeiro ADMIN criado com npm run seed:admin. Salva accessToken e refreshToken nas variaveis da colecao."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('tem tokens e sem user', () => {",
+                  "  pm.expect(body.accessToken).to.be.a('string');",
+                  "  pm.expect(body.refreshToken).to.be.a('string');",
+                  "  pm.expect(body.tokenType).to.eql('Bearer');",
+                  "  pm.expect(body).to.not.have.property('user');",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', body.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', body.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /auth/me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Usuario autenticado e tenant atual."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('retorna o ADMIN logado', () => {",
+                  "  pm.expect(body.email).to.eql(pm.collectionVariables.get('adminEmail'));",
+                  "  pm.expect(body.role).to.eql('ADMIN');",
+                  "  pm.expect(body.companyId).to.eql(pm.collectionVariables.get('companyId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/users (cria HR)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ana@acme.com\",\n  \"password\": \"secret123\",\n  \"role\": \"HR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Cria usuario no tenant. So ADMIN."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('usuario HR criado', () => {",
+                  "  pm.expect(pm.response.json().email).to.eql('ana@acme.com');",
+                  "  pm.expect(pm.response.json().role).to.eql('HR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/refresh (rotacao)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyId\": \"{{companyId}}\",\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Renova o par de tokens. O refresh anterior e invalidado (rotacao). Salva os novos tokens nas variaveis da colecao."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('novos tokens e sem user', () => {",
+                  "  pm.expect(body.accessToken).to.be.a('string');",
+                  "  pm.expect(body.refreshToken).to.be.a('string');",
+                  "  pm.expect(body).to.not.have.property('user');",
+                  "});",
+                  "pm.test('refresh rotacionou', () => {",
+                  "  pm.expect(body.refreshToken).to.not.eql(pm.collectionVariables.get('refreshToken'));",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', body.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', body.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Revoga o refresh token. Depois disso, POST /auth/refresh com esse token retorna 401."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /auth/users (lista, ADMIN/HR)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "users"
+              ]
+            },
+            "description": "Lista usuarios do tenant; exige ADMIN ou HR. Nao retorna passwordHash."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /auth/users/:id/block (ADMIN)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/users/{{userId}}/block",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "users",
+                "{{userId}}",
+                "block"
+              ]
+            },
+            "description": "Bloqueia o usuario; revoga refresh tokens. ADMIN nao pode bloquear a si mesmo."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /auth/users/:id/unblock (ADMIN)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/users/{{userId}}/unblock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "users",
+                "{{userId}}",
+                "unblock"
+              ]
+            },
+            "description": "Desbloqueia o usuario."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /auth/users/:id (ADMIN)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "Remove o usuario e seus refresh tokens. ADMIN nao pode remover a si mesmo."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /auth/me/password",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{adminPassword}}\",\n  \"newPassword\": \"new-secret123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/me/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me",
+                "password"
+              ]
+            },
+            "description": "Troca a propria senha e revoga todos os refresh tokens."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth - Casos de erro",
+      "item": [
+        {
+          "name": "POST /auth/login (senha errada) - expect 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyId\": \"{{companyId}}\",\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"senha-errada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/refresh (token invalido) - expect 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"companyId\": \"{{companyId}}\",\n  \"refreshToken\": \"token-invalido\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /auth/me (sem token) - expect 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/users (sem token) - expect 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"x@acme.com\",\n  \"password\": \"secret123\",\n  \"role\": \"HR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/users (HR) - expect 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{hrAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"outro@acme.com\",\n  \"password\": \"secret123\",\n  \"role\": \"HR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "So ADMIN cria usuario. O pre-request faz login como HR (ana@acme.com, criada na pasta Auth) e guarda o token em hrAccessToken."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.sendRequest({",
+                  "  url: pm.collectionVariables.get('baseUrl') + '/auth/login',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json' },",
+                  "  body: {",
+                  "    mode: 'raw',",
+                  "    raw: JSON.stringify({",
+                  "      companyId: pm.collectionVariables.get('companyId'),",
+                  "      email: 'ana@acme.com',",
+                  "      password: 'secret123',",
+                  "    }),",
+                  "  },",
+                  "}, (err, res) => {",
+                  "  if (err || res.code !== 200) {",
+                  "    throw new Error('login HR falhou no pre-request; rode a pasta Auth antes');",
+                  "  }",
+                  "  pm.collectionVariables.set('hrAccessToken', res.json().accessToken);",
+                  "});"
                 ]
               }
             }
@@ -565,6 +1471,36 @@
     {
       "key": "errorCompanyId",
       "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminApiKey",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "hrAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@acme.com",
+      "type": "string"
+    },
+    {
+      "key": "adminPassword",
+      "value": "Admin12345",
       "type": "string"
     }
   ]

@@ -10,6 +10,7 @@ import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { TenantSchema } from '../src/shared/tenant/tenant-schema.js';
 import { dropTenantSchemas } from './setup/tenant-schemas.js';
 
+const ADMIN_KEY = 'test-admin-key-1234';
 const MIGRATIONS_DIR = join(process.cwd(), 'prisma/tenant/migrations');
 
 function quoteIdentifier(identifier: string): string {
@@ -50,6 +51,7 @@ describe('Tenant provisioning (e2e)', () => {
   it('creates the tenant schema, tables and migration ledger', async () => {
     const response = await request(httpServer)
       .post('/companies')
+      .set('x-admin-key', ADMIN_KEY)
       .send({ name: 'Provisioned', slug: 'provisioned' })
       .expect(201);
 
@@ -79,6 +81,7 @@ describe('Tenant provisioning (e2e)', () => {
       expect(tables.rows.map((row) => row.table_name)).toEqual([
         'Department',
         'Employee',
+        'RefreshToken',
         'Shift',
         'ShiftSwap',
         'User',
@@ -105,6 +108,7 @@ describe('Tenant provisioning (e2e)', () => {
   it('is idempotent when provisioning is requested again', async () => {
     const response = await request(httpServer)
       .post('/companies')
+      .set('x-admin-key', ADMIN_KEY)
       .send({ name: 'Idempotent', slug: 'idempotent' })
       .expect(201);
     const id = (response.body as { id: string }).id;
@@ -120,6 +124,7 @@ describe('Tenant provisioning (e2e)', () => {
 
       await request(httpServer)
         .post(`/companies/${id}/provision`)
+        .set('x-admin-key', ADMIN_KEY)
         .expect(200)
         .expect((retry) => {
           expect((retry.body as { status: string }).status).toBe('ACTIVE');
@@ -139,10 +144,12 @@ describe('Tenant provisioning (e2e)', () => {
   it('creates isolated schemas for different companies', async () => {
     const first = await request(httpServer)
       .post('/companies')
+      .set('x-admin-key', ADMIN_KEY)
       .send({ name: 'First Tenant', slug: 'first-tenant' })
       .expect(201);
     const second = await request(httpServer)
       .post('/companies')
+      .set('x-admin-key', ADMIN_KEY)
       .send({ name: 'Second Tenant', slug: 'second-tenant' })
       .expect(201);
 
@@ -154,5 +161,48 @@ describe('Tenant provisioning (e2e)', () => {
     ).name;
 
     expect(firstSchema).not.toBe(secondSchema);
+  });
+
+  it('applies a new migration to an already provisioned tenant', async () => {
+    const response = await request(httpServer)
+      .post('/companies')
+      .set('x-admin-key', ADMIN_KEY)
+      .send({ name: 'Existing Tenant', slug: 'existing-tenant' })
+      .expect(201);
+    const id = (response.body as { id: string }).id;
+    const schema = TenantSchema.fromCompanyId(id).name;
+
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+
+    try {
+      await client.query(
+        `ALTER TABLE ${quoteIdentifier(schema)}."User" DROP COLUMN "isActive"`,
+      );
+      await client.query(
+        `DELETE FROM ${quoteIdentifier(schema)}."_tenant_migrations" WHERE "migration_name" LIKE '%_add_user_is_active'`,
+      );
+
+      await request(httpServer)
+        .post(`/companies/${id}/provision`)
+        .set('x-admin-key', ADMIN_KEY)
+        .expect(200)
+        .expect((retry) => {
+          expect((retry.body as { status: string }).status).toBe('ACTIVE');
+        });
+
+      const columns = await client.query<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'User' AND column_name = 'isActive'`,
+        [schema],
+      );
+      expect(columns.rowCount).toBe(1);
+
+      const ledger = await client.query(
+        `SELECT count(*)::int AS count FROM ${quoteIdentifier(schema)}."_tenant_migrations" WHERE "migration_name" LIKE '%_add_user_is_active'`,
+      );
+      expect((ledger.rows[0] as { count: number }).count).toBe(1);
+    } finally {
+      await client.end();
+    }
   });
 });

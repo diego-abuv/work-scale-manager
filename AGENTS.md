@@ -13,7 +13,7 @@ API NestJS (ESM) para gestão de escalas/jornada de trabalho, multi-tenant
 
 - Node.js v24, TypeScript, ESM (`"type": "module"`)
 - NestJS 12 · Prisma 7 · PostgreSQL
-- JWT + RBAC (planejado) · class-validator · Swagger · Vitest
+- JWT + RBAC · class-validator · Swagger · Vitest
 
 ## Comandos
 
@@ -78,19 +78,26 @@ Convenções:
   `prisma7.tenant.config.ts`.
 - `Company` é dado global; não aplicar `TenantContext` no módulo `companies`.
 - `TenantContext` (AsyncLocalStorage) guarda `companyId`, não o nome do schema.
-  Ainda não tem produtor: falta auth JWT/RBAC e `TenantInterceptor`.
+  Produtores: cada use case de auth abre o próprio `TenantContext.run` a
+  partir do `companyId` do comando (use case autossuficiente, sem depender de
+  quem chamou — necessário para o seed, que roda fora de HTTP); o
+  `TenantInterceptor` estabelece o contexto em rotas HTTP autenticadas a
+  partir do JWT; e o `JwtStrategy` abre contexto para revalidar o usuário no
+  banco a cada requisição. Em rotas autenticadas o contexto do use case é
+  aninhado no do interceptor, com o mesmo `companyId`.
 - `TenantPrismaService` já existe
   (`src/infra/prisma/tenant-prisma.service.ts`, registrado/exportado no
-  `PrismaModule`); ainda não existe auth (JWT/RBAC) nem módulo de `User` — o
-  modelo `User` já existe no schema tenant. O schema tenant e o
-  provisionamento já existem.
+  `PrismaModule`) e tem consumidor desde a Fase 2.1: o repositório de
+  usuários do tenant (`PrismaUserRepository`).
 - Nome do schema: `tenant_` + UUID **sem hífens** (39 chars), sempre derivado de
   UUID validado por `TenantSchema`. Nunca use `slug` como nome de schema.
 - `Company.status` (`PENDING`/`ACTIVE`/`FAILED`) + `provisionedAt` +
   `provisioningError` rastreiam o provisionamento e permitem retry.
 - `POST /companies` cria a empresa `PENDING`, provisiona e retorna `ACTIVE`; em
   falha persiste `FAILED` e responde `503`. `POST /companies/:id/provision`
-  refaz o provisionamento de forma idempotente.
+  refaz o provisionamento de forma idempotente — roda o runner mesmo em
+  empresa já `ACTIVE`, aplicando só as migrations pendentes (sem alterar o
+  `provisionedAt` original).
 - Provisionamento: ledger `_tenant_migrations`, lock consultivo, transação única
   para `CREATE SCHEMA` + migrations, `search_path` no schema novo, validação de
   checksum e rollback atômico. Migration não transacional é proibida.
@@ -98,8 +105,15 @@ Convenções:
   diretório para a imagem de produção.
 - `TenantPrismaService` devolve um client por tenant
   (`PrismaPg(..., { schema })`) com cache LRU (máx. 100 clients) e
-  `$disconnect()` ao evictar e no shutdown do módulo. Ainda sem consumidor:
-  falta o `TenantInterceptor` para popular o `TenantContext`.
+  `$disconnect()` ao evictar e no shutdown do módulo.
+- Auth (Fase 2.1): `POST /auth/login` recebe `{ companyId, email, password }`
+  e emite JWT com `companyId` e `role`; `JwtAuthGuard` + `RolesGuard`
+  (`@Roles`) protegem as rotas de tenant; `/companies` exige o header
+  `x-admin-key` (`ADMIN_API_KEY`, admin global/operador). O primeiro ADMIN
+  de um tenant é criado com `npm run seed:admin` (idempotente, sem subir a
+  API). O login devolve também um refresh token opaco, guardado no tenant
+  só como hash SHA-256, com rotação a cada uso (`POST /auth/refresh`) e
+  revogação no logout (`POST /auth/logout`).
 - `prisma7.tenant.config.ts` monta a URL com `new URL()` + `searchParams`, nunca
   concatenando `?schema=`.
 

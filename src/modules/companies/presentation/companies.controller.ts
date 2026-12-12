@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  UseGuards,
   UseInterceptors,
   UsePipes,
   ValidationPipe,
@@ -23,6 +24,7 @@ import { ListCompaniesUseCase } from '../application/use-cases/list-companies.us
 import { ProvisionCompanyUseCase } from '../application/use-cases/provision-company.use-case.js';
 import { UpdateCompanyUseCase } from '../application/use-cases/update-company.use-case.js';
 import { LogInterceptor } from '../../../shared/logger/logger.interceptor.js';
+import { AdminApiKeyGuard } from '../../../shared/guards/admin-api-key.guard.js';
 import { mapCompanyError } from './company-error.mapper.js';
 import { CompanyResponseDto } from './dtos/company.response.dto.js';
 import { CreateCompanyRequestDto } from './dtos/create-company.request.dto.js';
@@ -30,6 +32,7 @@ import { UpdateCompanyRequestDto } from './dtos/update-company.request.dto.js';
 import { toCompanyResponse } from './mappers/company-response.mapper.js';
 
 @ApiTags('Companies')
+@UseGuards(AdminApiKeyGuard)
 @UseInterceptors(LogInterceptor)
 @Controller('companies')
 export class CompaniesController {

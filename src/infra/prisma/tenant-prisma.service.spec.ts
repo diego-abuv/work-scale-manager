@@ -68,12 +68,18 @@ describe('TenantPrismaService', () => {
   it('creates and reuses one client for each tenant schema', () => {
     const service = new TenantPrismaService(config as unknown as ConfigService);
 
-    const first = TenantContext.run({ companyId: companyId(1) }, () => service.client);
+    const first = TenantContext.run(
+      { companyId: companyId(1) },
+      () => service.client,
+    );
     const firstAgain = TenantContext.run(
       { companyId: companyId(1) },
       () => service.client,
     );
-    const second = TenantContext.run({ companyId: companyId(2) }, () => service.client);
+    const second = TenantContext.run(
+      { companyId: companyId(2) },
+      () => service.client,
+    );
 
     expect(firstAgain).toBe(first);
     expect(second).not.toBe(first);
