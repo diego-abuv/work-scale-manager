@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
+import { createGlobalValidationPipe } from '../src/shared/http/validation-pipe.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { dropTenantSchemas } from './setup/tenant-schemas.js';
 import { Server } from 'http';
@@ -19,6 +20,7 @@ describe('Companies (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(createGlobalValidationPipe());
     await app.init();
     httpServer = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
@@ -59,6 +61,18 @@ describe('Companies (e2e)', () => {
           expect(
             (res.body as { provisionedAt: string | null }).provisionedAt,
           ).not.toBeNull();
+        });
+    });
+
+    it('descarta campo extra fora do DTO', () => {
+      return request(httpServer)
+        .post('/companies')
+        .set('x-admin-key', ADMIN_KEY)
+        .send({ name: 'ACME', slug: 'acme', status: 'FAILED', extra: true })
+        .expect(201)
+        .expect((res) => {
+          expect((res.body as { status: string }).status).toBe('ACTIVE');
+          expect(res.body).not.toHaveProperty('extra');
         });
     });
 

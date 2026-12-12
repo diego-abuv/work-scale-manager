@@ -12,8 +12,6 @@ import {
   Post,
   UseGuards,
   UseInterceptors,
-  UsePipes,
-  ValidationPipe,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CreateCompanyUseCase } from '../application/use-cases/create-company.use-case.js';
@@ -50,7 +48,6 @@ export class CompaniesController {
   @ApiOperation({ summary: 'Criar empresa e provisionar tenant' })
   @ApiResponse({ status: 201, description: 'Empresa criada e provisionada' })
   @ApiResponse({ status: 503, description: 'Falha no provisionamento' })
-  @UsePipes(new ValidationPipe({ transform: true }))
   async create(
     @Body() dto: CreateCompanyRequestDto,
   ): Promise<CompanyResponseDto> {
@@ -117,7 +114,6 @@ export class CompaniesController {
   @ApiResponse({ status: 200, description: 'Atualizada' })
   @ApiResponse({ status: 400, description: 'Payload invalido' })
   @ApiResponse({ status: 404, description: 'Nao encontrada' })
-  @UsePipes(new ValidationPipe({ transform: true }))
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCompanyRequestDto,

@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
+import { createGlobalValidationPipe } from './shared/http/validation-pipe.js';
 import { LoggerService } from './shared/logger/logger.service.js';
 
 async function bootstrap() {
@@ -9,6 +10,7 @@ async function bootstrap() {
     bufferLogs: true,
   });
   app.useLogger(app.get(LoggerService));
+  app.useGlobalPipes(createGlobalValidationPipe());
   const trustProxy = process.env.TRUST_PROXY === 'true' ? true : false;
   app.set('trust proxy', trustProxy);
 

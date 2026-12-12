@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { Server } from 'http';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
+import { createGlobalValidationPipe } from '../src/shared/http/validation-pipe.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { SeedAdminUseCase } from '../src/modules/auth/application/use-cases/seed-admin.use-case.js';
 import { TenantPrismaService } from '../src/infra/prisma/tenant-prisma.service.js';
@@ -81,6 +82,7 @@ describe('Auth (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(createGlobalValidationPipe());
     await app.init();
     httpServer = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
