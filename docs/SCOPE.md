@@ -325,6 +325,9 @@ evolução futura.
 alternam `User.isActive`; bloquear é idempotente, revoga todos os refresh
 tokens do usuário e o ADMIN não pode bloquear a si mesmo. Usuário bloqueado
 não faz login (401 genérico, sem revelar o bloqueio) nem renova o refresh.
+`DELETE /auth/users/:id` (só `ADMIN`) remove o usuário e, em cascata, seus
+refresh tokens; o ADMIN não pode remover a si mesmo e usuário inexistente
+responde 404.
 
 #### Guards, interceptor e decorators
 
@@ -356,6 +359,7 @@ não faz login (401 genérico, sem revelar o bloqueio) nem renova o refresh.
 | `GET /auth/users`   | JWT + `RolesGuard` (`ADMIN`/`HR`) + `TenantInterceptor`                  |
 | `PATCH /auth/users/:id/block` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`             |
 | `PATCH /auth/users/:id/unblock` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`           |
+| `DELETE /auth/users/:id` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`                |
 | `/companies` (todas)| Chave de admin global (`x-admin-key` = `ADMIN_API_KEY`)                  |
 
 O admin global não é um usuário de tenant: é o operador da plataforma,

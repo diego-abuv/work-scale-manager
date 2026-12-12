@@ -33,6 +33,13 @@ export class CannotBlockSelfError extends Error {
   }
 }
 
+export class CannotDeleteSelfError extends Error {
+  constructor() {
+    super('You cannot delete your own user');
+    this.name = 'CannotDeleteSelfError';
+  }
+}
+
 export class UserInvalidEmailError extends Error {
   constructor() {
     super('User email must be a valid email address');

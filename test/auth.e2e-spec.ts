@@ -363,6 +363,69 @@ describe('Auth (e2e)', () => {
     await login(httpServer, companyId, 'ana@acme.com', 'secret123');
   });
 
+  it('lets an ADMIN delete a user, removing refresh tokens with it', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    await seedUser(
+      tenantPrisma,
+      companyId,
+      'admin@acme.com',
+      'secret123',
+      'ADMIN',
+    );
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    const adminToken = await login(
+      httpServer,
+      companyId,
+      'admin@acme.com',
+      'secret123',
+    );
+    const anaTokens = await loginTokens(
+      httpServer,
+      companyId,
+      'ana@acme.com',
+      'secret123',
+    );
+
+    const list = await request(httpServer)
+      .get('/auth/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const users = list.body as Array<{ id: string; email: string }>;
+    const ana = users.find((user) => user.email === 'ana@acme.com');
+    const admin = users.find((user) => user.email === 'admin@acme.com');
+
+    await request(httpServer)
+      .delete(`/auth/users/${admin?.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(400);
+
+    await request(httpServer)
+      .delete('/auth/users/c03843c5-1913-429f-9c46-574ecf64737f')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(404);
+
+    await request(httpServer)
+      .delete(`/auth/users/${ana?.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(204);
+
+    await request(httpServer)
+      .post('/auth/login')
+      .send({ companyId, email: 'ana@acme.com', password: 'secret123' })
+      .expect(401);
+
+    await request(httpServer)
+      .post('/auth/refresh')
+      .send({ companyId, refreshToken: anaTokens.refreshToken })
+      .expect(401);
+
+    const after = await request(httpServer)
+      .get('/auth/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(after.body as unknown[]).toHaveLength(1);
+  });
+
   it('forbids user creation for HR and for unauthenticated requests', async () => {
     const companyId = await createCompany(httpServer, 'acme');
     await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');

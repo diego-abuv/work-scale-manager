@@ -51,6 +51,7 @@ function createMocks() {
     findById: vi.fn(),
     findAll: vi.fn(),
     update: vi.fn(),
+    delete: vi.fn(),
     create: vi.fn(),
   };
   const issuer: ITokenIssuer = { sign: vi.fn() };

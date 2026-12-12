@@ -7,6 +7,7 @@ import {
 import { InvalidTenantSchemaError } from '../../../shared/tenant/tenant.errors.js';
 import {
   CannotBlockSelfError,
+  CannotDeleteSelfError,
   InvalidCredentialsError,
   InvalidRefreshTokenError,
   RefreshTokenInvalidExpiresAtError,
@@ -32,7 +33,10 @@ export function mapAuthError(error: unknown): never {
   ) {
     throw new UnauthorizedException(error.message);
   }
-  if (error instanceof CannotBlockSelfError) {
+  if (
+    error instanceof CannotBlockSelfError ||
+    error instanceof CannotDeleteSelfError
+  ) {
     throw new BadRequestException(error.message);
   }
   if (error instanceof UserNotFoundError) {

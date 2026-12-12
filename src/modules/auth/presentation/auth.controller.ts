@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -31,6 +32,7 @@ import { TenantInterceptor } from '../../../shared/interceptors/tenant.intercept
 import { LogInterceptor } from '../../../shared/logger/logger.interceptor.js';
 import { BlockUserUseCase } from '../application/use-cases/block-user.use-case.js';
 import { CreateUserUseCase } from '../application/use-cases/create-user.use-case.js';
+import { DeleteUserUseCase } from '../application/use-cases/delete-user.use-case.js';
 import { ListUsersUseCase } from '../application/use-cases/list-users.use-case.js';
 import { LoginUseCase } from '../application/use-cases/login.use-case.js';
 import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
@@ -62,6 +64,7 @@ export class AuthController {
     private readonly listUsersUseCase: ListUsersUseCase,
     private readonly blockUserUseCase: BlockUserUseCase,
     private readonly unblockUserUseCase: UnblockUserUseCase,
+    private readonly deleteUserUseCase: DeleteUserUseCase,
     private readonly refreshTokenUseCase: RefreshTokenUseCase,
     private readonly logoutUseCase: LogoutUseCase,
     private readonly configService: ConfigService,
@@ -259,6 +262,37 @@ export class AuthController {
       });
 
       return toUserResponse(user);
+    } catch (error) {
+      mapAuthError(error);
+    }
+  }
+
+  @Delete('users/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseInterceptors(TenantInterceptor)
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Remover usuario do tenant (ADMIN)' })
+  @ApiResponse({ status: 204, description: 'Usuario removido' })
+  @ApiResponse({ status: 400, description: 'Nao pode remover a si mesmo' })
+  @ApiResponse({ status: 401, description: 'Nao autenticado' })
+  @ApiResponse({ status: 403, description: 'Sem permissao' })
+  @ApiResponse({ status: 404, description: 'Usuario nao encontrado' })
+  async deleteUser(
+    @CurrentUser() actor: AuthenticatedUser | undefined,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    if (!actor) {
+      throw new UnauthorizedException();
+    }
+
+    try {
+      await this.deleteUserUseCase.execute({
+        companyId: actor.companyId,
+        actorId: actor.userId,
+        userId: id,
+      });
     } catch (error) {
       mapAuthError(error);
     }

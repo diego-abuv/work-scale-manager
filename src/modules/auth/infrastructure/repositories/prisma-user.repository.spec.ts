@@ -28,6 +28,7 @@ function createRepository() {
     findMany: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    delete: vi.fn(),
   };
   const tenantPrisma = {
     client: { user: userClient },
@@ -169,5 +170,26 @@ describe('PrismaUserRepository', () => {
       }),
     );
     await expect(repo.update(user)).rejects.toThrow('User not found');
+  });
+
+  it('deletes a user and maps P2025 to UserNotFoundError', async () => {
+    const { repo, userClient } = createRepository();
+    vi.mocked(userClient.delete).mockResolvedValue(createRecord());
+
+    await repo.delete('d03843c5-1913-429f-9c46-574ecf64737f');
+
+    expect(userClient.delete).toHaveBeenCalledWith({
+      where: { id: 'd03843c5-1913-429f-9c46-574ecf64737f' },
+    });
+
+    vi.mocked(userClient.delete).mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('database error', {
+        code: 'P2025',
+        clientVersion: '7.10.1',
+      }),
+    );
+    await expect(
+      repo.delete('d03843c5-1913-429f-9c46-574ecf64737f'),
+    ).rejects.toThrow('User not found');
   });
 });

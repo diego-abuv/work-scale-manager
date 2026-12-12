@@ -78,4 +78,12 @@ export class PrismaUserRepository implements IUserRepository {
       translateUserPrismaError(error);
     }
   }
+
+  async delete(id: string): Promise<void> {
+    try {
+      await this.tenantPrisma.client.user.delete({ where: { id } });
+    } catch (error) {
+      translateUserPrismaError(error);
+    }
+  }
 }

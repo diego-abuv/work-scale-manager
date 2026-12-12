@@ -28,6 +28,7 @@ function createMocks() {
     findById: vi.fn(),
     findAll: vi.fn(),
     update: vi.fn(),
+    delete: vi.fn(),
     create: vi.fn(),
   };
   return { createUserUseCase, repo };
