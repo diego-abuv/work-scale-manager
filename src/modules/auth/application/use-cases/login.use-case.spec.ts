@@ -9,6 +9,11 @@ import type { IRefreshTokenRepository } from '../../domain/refresh-token.reposit
 import type { ITokenIssuer } from '../../domain/token-issuer.port.js';
 import { User } from '../../domain/user.entity.js';
 import type { IUserRepository } from '../../domain/user.repository.port.js';
+import {
+  Company,
+  CompanyStatus,
+} from '../../../companies/domain/company.entity.js';
+import type { ICompanyRepository } from '../../../companies/domain/company.repository.port.js';
 import { LoginUseCase } from './login.use-case.js';
 
 const COMPANY_ID = 'c03843c5-1913-429f-9c46-574ecf64737f';
@@ -49,7 +54,27 @@ function createMocks() {
     generate: vi.fn(),
     hash: vi.fn(),
   };
-  return { repo, hasher, issuer, refreshRepo, generator };
+  const companyRepo: ICompanyRepository = {
+    create: vi.fn(),
+    findAll: vi.fn(),
+    findById: vi.fn().mockResolvedValue(
+      Company.reconstitute({
+        id: COMPANY_ID,
+        name: 'Acme',
+        slug: 'acme',
+        status: CompanyStatus.ACTIVE,
+        provisionedAt: new Date(),
+        provisioningError: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }),
+    ),
+    findBySlug: vi.fn(),
+    update: vi.fn(),
+    updateProvisioningState: vi.fn(),
+    delete: vi.fn(),
+  };
+  return { repo, hasher, issuer, refreshRepo, generator, companyRepo };
 }
 
 function createUseCase(mocks: ReturnType<typeof createMocks>): LoginUseCase {
@@ -60,6 +85,7 @@ function createUseCase(mocks: ReturnType<typeof createMocks>): LoginUseCase {
     mocks.refreshRepo,
     mocks.generator,
     SEVEN_DAYS_MS,
+    mocks.companyRepo,
   );
 }
 
@@ -189,4 +215,56 @@ describe('LoginUseCase', () => {
 
     expect(mocks.repo.findByEmail).not.toHaveBeenCalled();
   });
+
+  it('rejects login for a missing company with the generic error', async () => {
+    const mocks = createMocks();
+    vi.mocked(mocks.companyRepo.findById).mockResolvedValue(null);
+    vi.mocked(mocks.hasher.compare).mockResolvedValue(false);
+    const useCase = createUseCase(mocks);
+
+    await expect(
+      useCase.execute({
+        companyId: COMPANY_ID,
+        email: 'ana@acme.com',
+        password: 'secret123',
+      }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+    expect(mocks.repo.findByEmail).not.toHaveBeenCalled();
+    expect(mocks.hasher.compare).toHaveBeenCalledWith(
+      'secret123',
+      DUMMY_PASSWORD_HASH,
+    );
+  });
+
+  it.each([CompanyStatus.PENDING, CompanyStatus.FAILED])(
+    'rejects login for a %s company with the generic error',
+    async (status) => {
+      const mocks = createMocks();
+      vi.mocked(mocks.companyRepo.findById).mockResolvedValue(
+        Company.reconstitute({
+          id: COMPANY_ID,
+          name: 'Acme',
+          slug: 'acme',
+          status,
+          provisionedAt: null,
+          provisioningError: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+      );
+      vi.mocked(mocks.hasher.compare).mockResolvedValue(false);
+      const useCase = createUseCase(mocks);
+
+      await expect(
+        useCase.execute({
+          companyId: COMPANY_ID,
+          email: 'ana@acme.com',
+          password: 'secret123',
+        }),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+      expect(mocks.repo.findByEmail).not.toHaveBeenCalled();
+    },
+  );
 });

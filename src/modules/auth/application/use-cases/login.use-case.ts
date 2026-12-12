@@ -24,6 +24,11 @@ import type {
 import { TOKEN_ISSUER } from '../../domain/token-issuer.port.js';
 import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { USER_REPOSITORY } from '../../domain/user.repository.port.js';
+import { CompanyStatus } from '../../../companies/domain/company.entity.js';
+import {
+  COMPANY_REPOSITORY,
+  type ICompanyRepository,
+} from '../../../companies/domain/company.repository.port.js';
 import type { LoginCommand } from '../commands/login.command.js';
 
 export interface LoginResult {
@@ -42,11 +47,20 @@ export class LoginUseCase {
     @Inject(REFRESH_TOKEN_GENERATOR)
     private readonly generator: IRefreshTokenGenerator,
     @Inject(REFRESH_TOKEN_TTL_MS) private readonly refreshTtlMs: number,
+    @Inject(COMPANY_REPOSITORY)
+    private readonly companyRepo: ICompanyRepository,
   ) {}
 
   async execute(command: LoginCommand): Promise<LoginResult> {
     TenantSchema.fromCompanyId(command.companyId);
     const email = command.email.trim().toLowerCase();
+
+    const company = await this.companyRepo.findById(command.companyId);
+
+    if (!company || company.status !== CompanyStatus.ACTIVE) {
+      await this.hasher.compare(command.password, DUMMY_PASSWORD_HASH);
+      throw new InvalidCredentialsError();
+    }
 
     try {
       return await TenantContext.run(
