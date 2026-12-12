@@ -68,14 +68,17 @@ describe('JwtStrategy', () => {
     );
   });
 
-  it('rejects when the tenant is not provisioned', async () => {
-    const { strategy, repo } = createStrategy();
-    vi.mocked(repo.findById).mockRejectedValue({ code: 'P2021' });
+  it.each(['P2021', 'P2022'])(
+    'rejects when the tenant schema is outdated (%s)',
+    async (code) => {
+      const { strategy, repo } = createStrategy();
+      vi.mocked(repo.findById).mockRejectedValue({ code });
 
-    await expect(strategy.validate(PAYLOAD)).rejects.toThrow(
-      UnauthorizedException,
-    );
-  });
+      await expect(strategy.validate(PAYLOAD)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    },
+  );
 
   it('propagates unexpected repository errors', async () => {
     const { strategy, repo } = createStrategy();

@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import { createHash } from 'node:crypto';
+import { Client } from 'pg';
 import { Server } from 'http';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
@@ -135,6 +136,31 @@ describe('Auth (e2e)', () => {
       .post('/auth/login')
       .send({ companyId, email: 'nobody@acme.com', password: 'secret123' })
       .expect(401);
+  });
+
+  it('rejects login with generic 401 when the tenant schema is outdated', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+
+    const schema = `tenant_${companyId.replaceAll('-', '')}`;
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+
+    try {
+      await client.query(
+        `ALTER TABLE "${schema}"."User" DROP COLUMN "isActive"`,
+      );
+      await client.query(`DROP TABLE "${schema}"."RefreshToken"`);
+    } finally {
+      await client.end();
+    }
+
+    const response = await request(httpServer)
+      .post('/auth/login')
+      .send({ companyId, email: 'ana@acme.com', password: 'secret123' })
+      .expect(401);
+
+    expect(response.body).not.toHaveProperty('accessToken');
   });
 
   it('rejects a login with an invalid company id', async () => {

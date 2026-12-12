@@ -171,21 +171,24 @@ describe('LoginUseCase', () => {
     expect(mocks.refreshRepo.create).not.toHaveBeenCalled();
   });
 
-  it('rejects with the generic error when the tenant is not provisioned', async () => {
-    const mocks = createMocks();
-    vi.mocked(mocks.repo.findByEmail).mockRejectedValue({ code: 'P2021' });
-    const useCase = createUseCase(mocks);
+  it.each(['P2021', 'P2022'])(
+    'rejects with the generic error when the tenant schema is outdated (%s)',
+    async (code) => {
+      const mocks = createMocks();
+      vi.mocked(mocks.repo.findByEmail).mockRejectedValue({ code });
+      const useCase = createUseCase(mocks);
 
-    await expect(
-      useCase.execute({
-        companyId: COMPANY_ID,
-        email: 'ana@acme.com',
-        password: 'secret123',
-      }),
-    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      await expect(
+        useCase.execute({
+          companyId: COMPANY_ID,
+          email: 'ana@acme.com',
+          password: 'secret123',
+        }),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
-    expect(mocks.issuer.sign).not.toHaveBeenCalled();
-  });
+      expect(mocks.issuer.sign).not.toHaveBeenCalled();
+    },
+  );
 
   it('propagates unexpected repository errors', async () => {
     const mocks = createMocks();

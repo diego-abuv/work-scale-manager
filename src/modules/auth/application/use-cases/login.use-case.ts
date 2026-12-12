@@ -1,8 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
-import { isTenantTableNotFoundError } from '../../../../shared/tenant/tenant-table-not-found.js';
+import { isTenantSchemaOutdatedError } from '../../../../shared/tenant/tenant-schema-outdated.js';
 import { InvalidCredentialsError } from '../../domain/errors/auth.errors.js';
 import type { IPasswordHasher } from '../../domain/password-hasher.port.js';
 import {
@@ -38,6 +38,8 @@ export interface LoginResult {
 
 @Injectable()
 export class LoginUseCase {
+  private readonly logger = new Logger(LoginUseCase.name);
+
   constructor(
     @Inject(USER_REPOSITORY) private readonly repo: IUserRepository,
     @Inject(PASSWORD_HASHER) private readonly hasher: IPasswordHasher,
@@ -106,7 +108,10 @@ export class LoginUseCase {
         },
       );
     } catch (error) {
-      if (isTenantTableNotFoundError(error)) {
+      if (isTenantSchemaOutdatedError(error)) {
+        this.logger.warn(
+          `Login rejected for outdated tenant schema (company ${command.companyId})`,
+        );
         throw new InvalidCredentialsError();
       }
 
