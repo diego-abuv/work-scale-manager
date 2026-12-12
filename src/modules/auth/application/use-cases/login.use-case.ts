@@ -5,7 +5,10 @@ import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
 import { isTenantTableNotFoundError } from '../../../../shared/tenant/tenant-table-not-found.js';
 import { InvalidCredentialsError } from '../../domain/errors/auth.errors.js';
 import type { IPasswordHasher } from '../../domain/password-hasher.port.js';
-import { PASSWORD_HASHER } from '../../domain/password-hasher.port.js';
+import {
+  DUMMY_PASSWORD_HASH,
+  PASSWORD_HASHER,
+} from '../../domain/password-hasher.port.js';
 import { RefreshToken } from '../../domain/refresh-token.entity.js';
 import type { IRefreshTokenGenerator } from '../../domain/refresh-token-generator.port.js';
 import {
@@ -52,6 +55,7 @@ export class LoginUseCase {
           const user = await this.repo.findByEmail(email);
 
           if (!user) {
+            await this.hasher.compare(command.password, DUMMY_PASSWORD_HASH);
             throw new InvalidCredentialsError();
           }
 

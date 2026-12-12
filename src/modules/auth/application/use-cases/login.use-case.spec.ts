@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { InvalidCredentialsError } from '../../domain/errors/auth.errors.js';
-import type { IPasswordHasher } from '../../domain/password-hasher.port.js';
+import {
+  DUMMY_PASSWORD_HASH,
+  type IPasswordHasher,
+} from '../../domain/password-hasher.port.js';
 import type { IRefreshTokenGenerator } from '../../domain/refresh-token-generator.port.js';
 import type { IRefreshTokenRepository } from '../../domain/refresh-token.repository.port.js';
 import type { ITokenIssuer } from '../../domain/token-issuer.port.js';
@@ -104,6 +107,7 @@ describe('LoginUseCase', () => {
   it('rejects an unknown email without revealing it', async () => {
     const mocks = createMocks();
     vi.mocked(mocks.repo.findByEmail).mockResolvedValue(null);
+    vi.mocked(mocks.hasher.compare).mockResolvedValue(false);
     const useCase = createUseCase(mocks);
 
     await expect(
@@ -114,7 +118,10 @@ describe('LoginUseCase', () => {
       }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
-    expect(mocks.hasher.compare).not.toHaveBeenCalled();
+    expect(mocks.hasher.compare).toHaveBeenCalledWith(
+      'secret123',
+      DUMMY_PASSWORD_HASH,
+    );
     expect(mocks.issuer.sign).not.toHaveBeenCalled();
     expect(mocks.refreshRepo.create).not.toHaveBeenCalled();
   });
