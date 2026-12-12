@@ -394,6 +394,17 @@ e a chave de admin nunca acessa rotas de tenant. Essa separação existe
 porque não há tabela global de usuários — criar uma só para o operador
 seria escopo além do MVP.
 
+Decisões intencionais de autenticação:
+
+- `AdminApiKeyGuard` responde **403** (não 401) para chave de admin ausente
+  ou inválida, sem revelar a existência da rota administrativa nem
+  distinguir chave ausente de chave errada.
+- O logout exige access token válido (`POST /auth/logout` com JWT): com o
+  access expirado não é possível revogar o refresh por essa rota. Isso é
+  aceitável porque o refresh expira sozinho (`JWT_REFRESH_EXPIRES_IN`,
+  padrão `7d`) e bloqueio de usuário ou troca de senha revogam todos os
+  refresh tokens imediatamente.
+
 #### Bootstrap do primeiro ADMIN (seed)
 
 `POST /auth/users` exige um ADMIN já autenticado, então o primeiro ADMIN de
