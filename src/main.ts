@@ -19,6 +19,10 @@ async function bootstrap() {
     .setDescription('API de gestao de escalas e jornadas')
     .setVersion('1.0')
     .addBearerAuth()
+    .addApiKey(
+      { type: 'apiKey', name: 'x-admin-key', in: 'header' },
+      'admin-api-key',
+    )
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/docs', app, document);

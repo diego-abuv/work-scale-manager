@@ -13,7 +13,12 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOperation,
+  ApiResponse,
+  ApiSecurity,
+  ApiTags,
+} from '@nestjs/swagger';
 import { CreateCompanyUseCase } from '../application/use-cases/create-company.use-case.js';
 import { DeleteCompanyUseCase } from '../application/use-cases/delete-company.use-case.js';
 import { GetCompanyByIdUseCase } from '../application/use-cases/get-company-by-id.use-case.js';
@@ -30,6 +35,7 @@ import { UpdateCompanyRequestDto } from './dtos/update-company.request.dto.js';
 import { toCompanyResponse } from './mappers/company-response.mapper.js';
 
 @ApiTags('Companies')
+@ApiSecurity('admin-api-key')
 @UseGuards(AdminApiKeyGuard)
 @UseInterceptors(LogInterceptor)
 @Controller('companies')
