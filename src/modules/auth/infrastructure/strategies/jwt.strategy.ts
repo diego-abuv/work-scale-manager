@@ -25,7 +25,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 
   validate(payload: JwtPayload): AuthenticatedUser {
     if (
-      typeof payload.sub !== 'string' ||
+      !TenantSchema.isValidUuid(payload.sub) ||
       typeof payload.companyId !== 'string' ||
       typeof payload.email !== 'string' ||
       typeof payload.role !== 'string' ||

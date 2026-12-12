@@ -45,6 +45,19 @@ describe('JwtStrategy', () => {
     ).toThrow(UnauthorizedException);
   });
 
+  it('rejects a payload with an invalid subject', () => {
+    const strategy = createStrategy();
+
+    expect(() =>
+      strategy.validate({
+        sub: 'not-a-uuid',
+        companyId: COMPANY_ID,
+        email: 'ana@acme.com',
+        role: 'HR',
+      }),
+    ).toThrow(UnauthorizedException);
+  });
+
   it('rejects a payload with an invalid company id', () => {
     const strategy = createStrategy();
 
