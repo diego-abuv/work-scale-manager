@@ -42,7 +42,7 @@ describe('Auth rate limit (e2e)', () => {
         .send({
           companyId: COMPANY_ID,
           email: 'ana@acme.com',
-          password: 'secret123',
+          password: 'Secret123!',
         })
         .expect(401);
     }
@@ -52,7 +52,7 @@ describe('Auth rate limit (e2e)', () => {
       .send({
         companyId: COMPANY_ID,
         email: 'ana@acme.com',
-        password: 'secret123',
+        password: 'Secret123!',
       })
       .expect(429);
   });

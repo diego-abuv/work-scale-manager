@@ -297,7 +297,11 @@ validado; os use cases dessas rotas também executam dentro de
   (`ADMIN`/`HR`/`EMPLOYEE`, enum `Role` do schema tenant).
 - Assinatura: `JWT_SECRET` (mín. 32 caracteres, obrigatório).
 - Expiração: `JWT_EXPIRES_IN` (padrão `1h`, formato `15m`/`1h`/`7d`).
-- Senhas: `bcrypt` (10 rounds); a comparação usa o mesmo erro genérico para
+- Senhas: `bcrypt` (10 rounds). Política de senha forte ao criar usuário,
+  trocar a própria senha e no seed do ADMIN: mínimo de 8 caracteres, máximo
+  de 72 bytes (limite do bcrypt, medido em bytes UTF-8) e obrigatoriedade de
+  letra minúscula, maiúscula, número e caractere especial; cada regra
+  violada é informada na resposta 400. A comparação usa o mesmo erro genérico para
   e-mail desconhecido e senha errada, para não revelar se o e-mail existe.
   E-mail desconhecido (e empresa inexistente ou não `ACTIVE`) ainda paga uma
   comparação bcrypt contra um hash dummy de mesmo custo, para o tempo de
@@ -343,7 +347,7 @@ não faz login (401 genérico, sem revelar o bloqueio) nem renova o refresh.
 `DELETE /auth/users/:id` (só `ADMIN`) remove o usuário e, em cascata, seus
 refresh tokens; o ADMIN não pode remover a si mesmo e usuário inexistente
 responde 404. `PATCH /auth/me/password` (qualquer papel autenticado) exige a
-senha atual, impõe mínimo de 8 caracteres à nova e revoga todos os refresh
+senha atual, impõe a política de senha forte à nova e revoga todos os refresh
 tokens do usuário, forçando novo login nos outros dispositivos.
 
 #### Guards, interceptor e decorators
@@ -368,20 +372,20 @@ tokens do usuário, forçando novo login nos outros dispositivos.
 
 #### Proteção das rotas
 
-| Rota                | Proteção                                                                 |
-| ------------------- | ------------------------------------------------------------------------ |
-| `GET /health`       | Pública                                                                  |
-| `POST /auth/login`  | Pública + rate limit por IP                                              |
-| `POST /auth/refresh`| Pública + rate limit por IP                                              |
-| `POST /auth/logout` | JWT + `TenantInterceptor`                                                |
-| `GET /auth/me`      | JWT + `TenantInterceptor`                                                |
-| `POST /auth/users`  | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`                       |
-| `GET /auth/users`   | JWT + `RolesGuard` (`ADMIN`/`HR`) + `TenantInterceptor`                  |
-| `PATCH /auth/users/:id/block` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`             |
-| `PATCH /auth/users/:id/unblock` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`           |
-| `DELETE /auth/users/:id` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`                |
-| `PATCH /auth/me/password` | JWT + `TenantInterceptor` (qualquer papel)                       |
-| `/companies` (todas)| Chave de admin global (`x-admin-key` = `ADMIN_API_KEY`)                  |
+| Rota                            | Proteção                                                |
+| ------------------------------- | ------------------------------------------------------- |
+| `GET /health`                   | Pública                                                 |
+| `POST /auth/login`              | Pública + rate limit por IP                             |
+| `POST /auth/refresh`            | Pública + rate limit por IP                             |
+| `POST /auth/logout`             | JWT + `TenantInterceptor`                               |
+| `GET /auth/me`                  | JWT + `TenantInterceptor`                               |
+| `POST /auth/users`              | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`      |
+| `GET /auth/users`               | JWT + `RolesGuard` (`ADMIN`/`HR`) + `TenantInterceptor` |
+| `PATCH /auth/users/:id/block`   | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`      |
+| `PATCH /auth/users/:id/unblock` | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`      |
+| `DELETE /auth/users/:id`        | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`      |
+| `PATCH /auth/me/password`       | JWT + `TenantInterceptor` (qualquer papel)              |
+| `/companies` (todas)            | Chave de admin global (`x-admin-key` = `ADMIN_API_KEY`) |
 
 O admin global não é um usuário de tenant: é o operador da plataforma,
 autenticado por uma chave compartilhada (`ADMIN_API_KEY`, mín. 16

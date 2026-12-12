@@ -884,7 +884,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"ana@acme.com\",\n  \"password\": \"secret123\",\n  \"role\": \"HR\"\n}",
+              "raw": "{\n  \"email\": \"ana@acme.com\",\n  \"password\": \"Secret123!\",\n  \"role\": \"HR\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1174,7 +1174,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"currentPassword\": \"{{adminPassword}}\",\n  \"newPassword\": \"new-secret123\"\n}",
+              "raw": "{\n  \"currentPassword\": \"{{adminPassword}}\",\n  \"newPassword\": \"New-secret123!\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1349,7 +1349,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"x@acme.com\",\n  \"password\": \"secret123\",\n  \"role\": \"HR\"\n}",
+              "raw": "{\n  \"email\": \"x@acme.com\",\n  \"password\": \"Secret123!\",\n  \"role\": \"HR\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1396,7 +1396,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"outro@acme.com\",\n  \"password\": \"secret123\",\n  \"role\": \"HR\"\n}",
+              "raw": "{\n  \"email\": \"outro@acme.com\",\n  \"password\": \"Secret123!\",\n  \"role\": \"HR\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1430,7 +1430,7 @@
                   "    raw: JSON.stringify({",
                   "      companyId: pm.collectionVariables.get('companyId'),",
                   "      email: 'ana@acme.com',",
-                  "      password: 'secret123',",
+                  "      password: 'Secret123!',",
                   "    }),",
                   "  },",
                   "}, (err, res) => {",

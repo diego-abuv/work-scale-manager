@@ -91,26 +91,26 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Endpoints atuais
 
-| Método   | Rota                       | Descrição                           |
-| -------- | -------------------------- | ----------------------------------- |
-| `GET`    | `/health`                  | Health check                        |
+| Método   | Rota                       | Descrição                                     |
+| -------- | -------------------------- | --------------------------------------------- |
+| `GET`    | `/health`                  | Health check                                  |
 | `POST`   | `/auth/login`              | Login no tenant (retorna JWT + refresh token) |
-| `POST`   | `/auth/refresh`            | Renova access + refresh token (rotação) |
-| `POST`   | `/auth/logout`             | Revoga o refresh token (JWT)          |
-| `GET`    | `/auth/me`                 | Usuário autenticado e tenant atual  |
-| `POST`   | `/auth/users`              | Criar usuário no tenant (ADMIN)     |
-| `GET`    | `/auth/users`              | Lista usuários do tenant (ADMIN/HR) |
-| `PATCH`  | `/auth/users/:id/block`    | Bloqueia usuário do tenant (ADMIN)  |
-| `PATCH`  | `/auth/users/:id/unblock`  | Desbloqueia usuário do tenant (ADMIN) |
-| `DELETE` | `/auth/users/:id`          | Remove usuário do tenant (ADMIN)    |
-| `PATCH`  | `/auth/me/password`        | Troca a própria senha (JWT)         |
-| `GET`    | `/companies`               | Lista empresas (chave de admin)     |
-| `POST`   | `/companies`               | Cria empresa e provisiona o tenant  |
-| `GET`    | `/companies/:id`           | Busca empresa por ID                |
-| `GET`    | `/companies/slug/:slug`    | Busca empresa por slug              |
-| `POST`   | `/companies/:id/provision` | Reprovisiona o tenant (idempotente) |
-| `PATCH`  | `/companies/:id`           | Atualiza empresa                    |
-| `DELETE` | `/companies/:id`           | Remove empresa                      |
+| `POST`   | `/auth/refresh`            | Renova access + refresh token (rotação)       |
+| `POST`   | `/auth/logout`             | Revoga o refresh token (JWT)                  |
+| `GET`    | `/auth/me`                 | Usuário autenticado e tenant atual            |
+| `POST`   | `/auth/users`              | Criar usuário no tenant (ADMIN)               |
+| `GET`    | `/auth/users`              | Lista usuários do tenant (ADMIN/HR)           |
+| `PATCH`  | `/auth/users/:id/block`    | Bloqueia usuário do tenant (ADMIN)            |
+| `PATCH`  | `/auth/users/:id/unblock`  | Desbloqueia usuário do tenant (ADMIN)         |
+| `DELETE` | `/auth/users/:id`          | Remove usuário do tenant (ADMIN)              |
+| `PATCH`  | `/auth/me/password`        | Troca a própria senha (JWT)                   |
+| `GET`    | `/companies`               | Lista empresas (chave de admin)               |
+| `POST`   | `/companies`               | Cria empresa e provisiona o tenant            |
+| `GET`    | `/companies/:id`           | Busca empresa por ID                          |
+| `GET`    | `/companies/slug/:slug`    | Busca empresa por slug                        |
+| `POST`   | `/companies/:id/provision` | Reprovisiona o tenant (idempotente)           |
+| `PATCH`  | `/companies/:id`           | Atualiza empresa                              |
+| `DELETE` | `/companies/:id`           | Remove empresa                                |
 
 As rotas de `/companies` exigem o header `x-admin-key` com o valor de
 `ADMIN_API_KEY` (admin global/operador). As rotas de tenant (`/auth/me`,
@@ -135,7 +135,9 @@ limit por IP (`AUTH_LOGIN_RATE_LIMIT`, padrão 10/min, e
 `AUTH_RATE_LIMIT_TTL_SECONDS`, padrão 60s; exceder responde 429). Reusar um
 refresh token já revogado revoga todas as sessões do usuário. Empresa
 inexistente ou não `ACTIVE` responde o mesmo 401 genérico de credenciais
-inválidas.
+inválidas. Senhas novas (criar usuário, trocar a própria senha e seed do
+ADMIN) seguem política forte: mínimo de 8 caracteres, máximo de 72 bytes e
+obrigatoriedade de letra minúscula, maiúscula, número e caractere especial.
 
 O primeiro ADMIN de um tenant é criado com o script de seed, sem subir a
 API (a criação de usuário pela rota exige um ADMIN já autenticado):

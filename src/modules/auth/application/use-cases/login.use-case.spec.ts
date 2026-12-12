@@ -109,7 +109,7 @@ describe('LoginUseCase', () => {
     const result = await useCase.execute({
       companyId: COMPANY_ID,
       email: '  Ana@ACME.com  ',
-      password: 'secret123',
+      password: 'Secret123!',
     });
 
     expect(result).toEqual({
@@ -117,7 +117,7 @@ describe('LoginUseCase', () => {
       refreshToken: 'refresh-token',
     });
     expect(mocks.repo.findByEmail).toHaveBeenCalledWith('ana@acme.com');
-    expect(mocks.hasher.compare).toHaveBeenCalledWith('secret123', 'hash');
+    expect(mocks.hasher.compare).toHaveBeenCalledWith('Secret123!', 'hash');
     expect(mocks.issuer.sign).toHaveBeenCalledWith({
       userId: USER_ID,
       companyId: COMPANY_ID,
@@ -141,12 +141,12 @@ describe('LoginUseCase', () => {
       useCase.execute({
         companyId: COMPANY_ID,
         email: 'nobody@acme.com',
-        password: 'secret123',
+        password: 'Secret123!',
       }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
     expect(mocks.hasher.compare).toHaveBeenCalledWith(
-      'secret123',
+      'Secret123!',
       DUMMY_PASSWORD_HASH,
     );
     expect(mocks.issuer.sign).not.toHaveBeenCalled();
@@ -182,7 +182,7 @@ describe('LoginUseCase', () => {
         useCase.execute({
           companyId: COMPANY_ID,
           email: 'ana@acme.com',
-          password: 'secret123',
+          password: 'Secret123!',
         }),
       ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
@@ -200,7 +200,7 @@ describe('LoginUseCase', () => {
       useCase.execute({
         companyId: COMPANY_ID,
         email: 'ana@acme.com',
-        password: 'secret123',
+        password: 'Secret123!',
       }),
     ).rejects.toBe(failure);
   });
@@ -213,7 +213,7 @@ describe('LoginUseCase', () => {
       useCase.execute({
         companyId: 'not-a-uuid',
         email: 'ana@acme.com',
-        password: 'secret123',
+        password: 'Secret123!',
       }),
     ).rejects.toThrow();
 
@@ -230,13 +230,13 @@ describe('LoginUseCase', () => {
       useCase.execute({
         companyId: COMPANY_ID,
         email: 'ana@acme.com',
-        password: 'secret123',
+        password: 'Secret123!',
       }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
 
     expect(mocks.repo.findByEmail).not.toHaveBeenCalled();
     expect(mocks.hasher.compare).toHaveBeenCalledWith(
-      'secret123',
+      'Secret123!',
       DUMMY_PASSWORD_HASH,
     );
   });
@@ -264,7 +264,7 @@ describe('LoginUseCase', () => {
         useCase.execute({
           companyId: COMPANY_ID,
           email: 'ana@acme.com',
-          password: 'secret123',
+          password: 'Secret123!',
         }),
       ).rejects.toBeInstanceOf(InvalidCredentialsError);
 

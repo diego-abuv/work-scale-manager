@@ -23,7 +23,7 @@ export class LoginRequestDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: 'secret123' })
+  @ApiProperty({ example: 'Secret123!' })
   @IsString()
   @IsNotEmpty()
   @MinLength(1)
