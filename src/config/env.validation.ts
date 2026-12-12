@@ -246,6 +246,14 @@ export function validateEnv(
     1,
     86400,
   );
+  const tenantPoolMax = parseBoundedInteger(
+    config.TENANT_POOL_MAX,
+    errors,
+    'TENANT_POOL_MAX',
+    5,
+    1,
+    20,
+  );
   const autoReprovisionOnBoot = parseBooleanFlag(
     config.AUTO_REPROVISION_ON_BOOT,
     errors,
@@ -274,6 +282,7 @@ export function validateEnv(
     AUTH_REFRESH_RATE_LIMIT: authRefreshRateLimit,
     AUTH_RATE_LIMIT_TTL_SECONDS: authRateLimitTtlSeconds,
     AUTO_REPROVISION_ON_BOOT: autoReprovisionOnBoot,
+    TENANT_POOL_MAX: tenantPoolMax,
     ...(tenantMigrationSchema === undefined
       ? {}
       : { TENANT_MIGRATION_SCHEMA: tenantMigrationSchema }),

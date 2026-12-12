@@ -29,6 +29,7 @@ describe('validateEnv', () => {
       AUTH_REFRESH_RATE_LIMIT: 30,
       AUTH_RATE_LIMIT_TTL_SECONDS: 60,
       AUTO_REPROVISION_ON_BOOT: true,
+      TENANT_POOL_MAX: 5,
     });
     expect(result.TENANT_MIGRATION_SCHEMA).toBeUndefined();
   });
@@ -198,6 +199,18 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({ ...validConfig(), AUTO_REPROVISION_ON_BOOT: 'yes' }),
     ).toThrow(/AUTO_REPROVISION_ON_BOOT/);
+  });
+
+  it('parses TENANT_POOL_MAX and rejects out-of-range values', () => {
+    expect(
+      validateEnv({ ...validConfig(), TENANT_POOL_MAX: '3' }).TENANT_POOL_MAX,
+    ).toBe(3);
+    expect(() =>
+      validateEnv({ ...validConfig(), TENANT_POOL_MAX: '0' }),
+    ).toThrow(/TENANT_POOL_MAX/);
+    expect(() =>
+      validateEnv({ ...validConfig(), TENANT_POOL_MAX: '21' }),
+    ).toThrow(/TENANT_POOL_MAX/);
   });
 
   it('aggregates multiple errors', () => {

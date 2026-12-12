@@ -7,6 +7,7 @@ import { TenantContext } from '../../shared/tenant/tenant.context.js';
 import { TenantSchema } from '../../shared/tenant/tenant-schema.js';
 
 export const MAX_TENANT_PRISMA_CLIENTS = 100;
+export const DEFAULT_TENANT_POOL_MAX = 5;
 
 @Injectable()
 export class TenantPrismaService implements OnModuleDestroy {
@@ -37,6 +38,9 @@ export class TenantPrismaService implements OnModuleDestroy {
     const adapter = new PrismaPg(
       {
         connectionString: this.configService.get<string>('DATABASE_URL')!,
+        max:
+          this.configService.get<number>('TENANT_POOL_MAX') ??
+          DEFAULT_TENANT_POOL_MAX,
       },
       { schema },
     );
