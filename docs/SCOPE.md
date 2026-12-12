@@ -299,6 +299,14 @@ validado; os use cases dessas rotas também executam dentro de
 - Expiração: `JWT_EXPIRES_IN` (padrão `1h`, formato `15m`/`1h`/`7d`).
 - Senhas: `bcrypt` (10 rounds); a comparação usa o mesmo erro genérico para
   e-mail desconhecido e senha errada, para não revelar se o e-mail existe.
+  E-mail desconhecido (e empresa inexistente ou não `ACTIVE`) ainda paga uma
+  comparação bcrypt contra um hash dummy de mesmo custo, para o tempo de
+  resposta não revelar o motivo da rejeição. Empresa inexistente, `PENDING`
+  ou `FAILED` responde o mesmo 401 genérico, sem tocar o schema do tenant.
+- Rate limit por IP em `POST /auth/login` e `POST /auth/refresh`
+  (`@nestjs/throttler`, throttlers nomeados `login`/`refresh` aplicados só
+  nessas rotas): padrões 10/min e 30/min, janela configurável; exceder
+  responde 429. As demais rotas não são limitadas.
 
 #### Refresh token
 
@@ -315,9 +323,16 @@ deixa de valer, mesmo que ainda não tenha expirado). Token desconhecido,
 expirado ou revogado responde 401. `POST /auth/logout` (JWT) revoga o
 refresh token informado; é idempotente (token inexistente, de outro usuário
 ou já revogado não gera erro). O logout revoga só o refresh token: o access
-token continua válido até expirar (é curto, padrão `1h`). Não há detecção
-de reuso de refresh token nem revogação em massa por usuário — ficam como
-evolução futura.
+token continua válido até expirar (é curto, padrão `1h`). A rotação é
+atômica: revogar o token atual (só se ainda não revogado) e criar o
+substituto acontecem na mesma transação; dois refresh concorrentes com o
+mesmo token não geram duas sessões. Apresentar um token já revogado é
+tratado como reuso e revoga **todas** as sessões do usuário. Tokens
+expirados ou revogados há mais de `REFRESH_TOKEN_RETENTION_DAYS` (padrão
+30 dias) são apagados por uma limpeza periódica por tenant `ACTIVE`
+(intervalo `REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS`, padrão 24h, `0` desliga;
+roda também na subida, sem bloquear o boot, e falha em um tenant não afeta
+os demais).
 
 #### Bloqueio de usuário
 
@@ -356,8 +371,8 @@ tokens do usuário, forçando novo login nos outros dispositivos.
 | Rota                | Proteção                                                                 |
 | ------------------- | ------------------------------------------------------------------------ |
 | `GET /health`       | Pública                                                                  |
-| `POST /auth/login`  | Pública                                                                  |
-| `POST /auth/refresh`| Pública                                                                  |
+| `POST /auth/login`  | Pública + rate limit por IP                                              |
+| `POST /auth/refresh`| Pública + rate limit por IP                                              |
 | `POST /auth/logout` | JWT + `TenantInterceptor`                                                |
 | `GET /auth/me`      | JWT + `TenantInterceptor`                                                |
 | `POST /auth/users`  | JWT + `RolesGuard` (`ADMIN`) + `TenantInterceptor`                       |
@@ -474,6 +489,16 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
   mesmo formato de `JWT_EXPIRES_IN`).
 - `ADMIN_API_KEY` — chave do admin global, enviada no header `x-admin-key`
   nas rotas `/companies` (mín. 16 caracteres, obrigatória).
+- `AUTH_LOGIN_RATE_LIMIT` / `AUTH_REFRESH_RATE_LIMIT` /
+  `AUTH_RATE_LIMIT_TTL_SECONDS` — rate limit por IP de login e refresh
+  (padrões 10, 30 e 60s).
+- `AUTO_REPROVISION_ON_BOOT` — reprovisionar tenants `ACTIVE` na subida da
+  API (padrão `true`).
+- `TENANT_POOL_MAX` — máximo de conexões por pool de tenant (padrão 5,
+  faixa 1–20).
+- `REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS` /
+  `REFRESH_TOKEN_RETENTION_DAYS` — limpeza periódica de refresh tokens
+  antigos (padrões 24h e 30 dias; intervalo `0` desliga).
 - `TENANT_MIGRATION_SCHEMA` — schema alvo ao gerar migrações de tenant em dev
   (ex.: `tenant_dev`).
 - `TEST_DATABASE_URL` — banco isolado de E2E (`workscale_test`) no mesmo
@@ -491,7 +516,8 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
   - JWT com expiração e refresh.
   - Senhas com bcrypt.
   - RBAC por guard.
-  - Validação/sanitização de toda entrada.
+  - Validação/sanitização de toda entrada (`ValidationPipe` global com
+    `whitelist` + `transform`, no bootstrap e no setup E2E).
   - Nome de schema sempre derivado de UUID validado.
   - Segredos nunca commitados (`.env` no `.gitignore`).
 - **Cobertura de testes:**
