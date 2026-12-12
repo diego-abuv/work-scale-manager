@@ -68,13 +68,21 @@ describe('JwtStrategy', () => {
     );
   });
 
-  it('rejects when the tenant lookup fails', async () => {
+  it('rejects when the tenant is not provisioned', async () => {
     const { strategy, repo } = createStrategy();
-    vi.mocked(repo.findById).mockRejectedValue(new Error('table missing'));
+    vi.mocked(repo.findById).mockRejectedValue({ code: 'P2021' });
 
     await expect(strategy.validate(PAYLOAD)).rejects.toThrow(
       UnauthorizedException,
     );
+  });
+
+  it('propagates unexpected repository errors', async () => {
+    const { strategy, repo } = createStrategy();
+    const failure = new Error('connection refused');
+    vi.mocked(repo.findById).mockRejectedValue(failure);
+
+    await expect(strategy.validate(PAYLOAD)).rejects.toBe(failure);
   });
 
   it('rejects a payload with an invalid role', async () => {

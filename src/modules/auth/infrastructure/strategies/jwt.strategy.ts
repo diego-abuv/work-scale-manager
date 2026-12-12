@@ -5,6 +5,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { AuthenticatedUser } from '../../../../shared/auth/authenticated-user.js';
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
 import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
+import { isTenantTableNotFoundError } from '../../../../shared/tenant/tenant-table-not-found.js';
 import { USER_ROLES } from '../../domain/user.entity.js';
 import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { USER_REPOSITORY } from '../../domain/user.repository.port.js';
@@ -47,8 +48,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       async () => {
         try {
           return await this.repo.findById(payload.sub as string);
-        } catch {
-          return null;
+        } catch (error) {
+          if (isTenantTableNotFoundError(error)) {
+            return null;
+          }
+
+          throw error;
         }
       },
     );
