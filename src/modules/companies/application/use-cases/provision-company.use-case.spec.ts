@@ -92,15 +92,22 @@ describe('ProvisionCompanyUseCase', () => {
     expect(result).toBe(persisted);
   });
 
-  it('returns an active company without reprovisioning', async () => {
+  it('reprovisions an active company to apply pending migrations', async () => {
     const company = companyWithStatus(CompanyStatus.ACTIVE);
+    const persisted = companyWithStatus(CompanyStatus.ACTIVE);
     vi.mocked(repo.findById).mockResolvedValue(company);
+    vi.mocked(repo.updateProvisioningState).mockResolvedValue(persisted);
 
     const result = await useCase.execute(ID);
 
-    expect(result).toBe(company);
-    expect(provisioner.provision).not.toHaveBeenCalled();
-    expect(repo.updateProvisioningState).not.toHaveBeenCalled();
+    expect(provisioner.provision).toHaveBeenCalledWith(
+      TenantSchema.fromCompanyId(ID),
+    );
+    expect(company.status).toBe(CompanyStatus.ACTIVE);
+    expect(company.provisionedAt).toEqual(UPDATED_AT);
+    expect(company.provisioningError).toBeNull();
+    expect(repo.updateProvisioningState).toHaveBeenCalledWith(company);
+    expect(result).toBe(persisted);
   });
 
   it('throws CompanyNotFoundError when the company does not exist', async () => {

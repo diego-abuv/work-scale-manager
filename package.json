@@ -23,7 +23,8 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "prisma:generate": "prisma generate --config prisma7.config.ts && prisma generate --config prisma7.tenant.config.ts",
     "prisma:migrate:global": "prisma migrate dev --config prisma7.config.ts",
-    "prisma:migrate:tenant": "prisma migrate dev --config prisma7.tenant.config.ts"
+    "prisma:migrate:tenant": "prisma migrate dev --config prisma7.tenant.config.ts",
+    "seed:admin": "npm run build && node dist/scripts/seed-admin.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.2.0",
@@ -78,6 +79,9 @@
     "@prisma/engines@7.10.1": true
   },
   "overrides": {
-    "multer": "2.5.0"
+    "multer": "2.5.0",
+    "cross-spawn": "7.1.2",
+    "effect": "3.22.6",
+    "minimatch": "11.0.12"
   }
 }

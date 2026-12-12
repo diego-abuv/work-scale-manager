@@ -15,10 +15,16 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
     nginx/TLS, cobertura com `include` explícito, E2E com PostgreSQL real,
     módulo `companies` refatorado e provisionamento de tenant com ledger de
     migrations.
-  - Pendente (Fase 2.1): auth JWT/RBAC, `TenantInterceptor` e proteção dos
-    endpoints. O `TenantPrismaService` já existe, mas ainda não tem consumidor:
-    nenhum módulo o injeta, porque falta o interceptor que popule o
-    `TenantContext` a partir do JWT.
+- **Fase 2.1 (auth + runtime multi-tenant):** em andamento.
+  - Pronto: login resolvendo o tenant (`POST /auth/login` com `companyId` +
+    e-mail + senha), JWT com `companyId` e `role`, `JwtAuthGuard` + `RolesGuard`,
+    `TenantInterceptor` populando o `TenantContext`, `@CurrentTenant`/`@Roles`,
+    `TenantPrismaService` com consumidor (repositório de usuários do tenant),
+    criação de usuário por ADMIN (`POST /auth/users`), `GET /auth/me`,
+    proteção das rotas globais de empresas por chave de admin (`ADMIN_API_KEY`),
+    seed do primeiro ADMIN (`npm run seed:admin`) e refresh token com rotação
+    (`POST /auth/refresh`, `POST /auth/logout`).
+  - Pendente: módulos de departamentos/funcionários/escalas.
 
 O escopo completo e o contexto legal estão em [`docs/SCOPE.md`](docs/SCOPE.md).
 
@@ -26,7 +32,7 @@ O escopo completo e o contexto legal estão em [`docs/SCOPE.md`](docs/SCOPE.md).
 
 - Node.js 24 · TypeScript · ESM
 - NestJS 12 · Prisma 7 · PostgreSQL
-- JWT + RBAC (planejado) · class-validator · Swagger · Vitest
+- JWT + RBAC · class-validator · Swagger · Vitest
 - Docker Compose · nginx · Let's Encrypt
 
 ## Arquitetura
@@ -88,7 +94,17 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 | Método   | Rota                       | Descrição                           |
 | -------- | -------------------------- | ----------------------------------- |
 | `GET`    | `/health`                  | Health check                        |
-| `GET`    | `/companies`               | Lista empresas                      |
+| `POST`   | `/auth/login`              | Login no tenant (retorna JWT + refresh token) |
+| `POST`   | `/auth/refresh`            | Renova access + refresh token (rotação) |
+| `POST`   | `/auth/logout`             | Revoga o refresh token (JWT)          |
+| `GET`    | `/auth/me`                 | Usuário autenticado e tenant atual  |
+| `POST`   | `/auth/users`              | Criar usuário no tenant (ADMIN)     |
+| `GET`    | `/auth/users`              | Lista usuários do tenant (ADMIN/HR) |
+| `PATCH`  | `/auth/users/:id/block`    | Bloqueia usuário do tenant (ADMIN)  |
+| `PATCH`  | `/auth/users/:id/unblock`  | Desbloqueia usuário do tenant (ADMIN) |
+| `DELETE` | `/auth/users/:id`          | Remove usuário do tenant (ADMIN)    |
+| `PATCH`  | `/auth/me/password`        | Troca a própria senha (JWT)         |
+| `GET`    | `/companies`               | Lista empresas (chave de admin)     |
 | `POST`   | `/companies`               | Cria empresa e provisiona o tenant  |
 | `GET`    | `/companies/:id`           | Busca empresa por ID                |
 | `GET`    | `/companies/slug/:slug`    | Busca empresa por slug              |
@@ -96,10 +112,41 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 | `PATCH`  | `/companies/:id`           | Atualiza empresa                    |
 | `DELETE` | `/companies/:id`           | Remove empresa                      |
 
+As rotas de `/companies` exigem o header `x-admin-key` com o valor de
+`ADMIN_API_KEY` (admin global/operador). As rotas de tenant (`/auth/me`,
+`/auth/users` e `/auth/logout`) exigem JWT (`Authorization: Bearer <token>`); criar usuário
+exige `role: ADMIN`; listar usuários exige `ADMIN` ou `HR`. O JWT é
+conferido contra o usuário atual do tenant a cada requisição: usuário
+bloqueado ou deletado perde o acesso imediatamente.
+
+`POST /auth/login` recebe `{ companyId, email, password }`: o `companyId` é
+o UUID da empresa (devolvido ao criar a empresa) e resolve o tenant — o
+usuário pertence a uma única empresa e suas credenciais ficam no schema
+dela. O JWT emitido carrega `sub` (id do usuário), `companyId`, `email` e
+`role`, e expira em `JWT_EXPIRES_IN` (padrão `1h`). O login devolve também
+um refresh token (`refreshToken`, expira em `JWT_REFRESH_EXPIRES_IN`,
+padrão `7d`): `POST /auth/refresh` recebe `{ companyId, refreshToken }` e
+devolve um novo par access + refresh, invalidando o refresh anterior
+(rotação); `POST /auth/logout` (JWT) revoga o refresh token informado. O
+refresh token é armazenado no schema do tenant apenas como hash SHA-256,
+nunca em texto claro — ver `docs/SCOPE.md` §3.5.
+
+O primeiro ADMIN de um tenant é criado com o script de seed, sem subir a
+API (a criação de usuário pela rota exige um ADMIN já autenticado):
+
+```bash
+npm run seed:admin -- --company-id <uuid-da-empresa> --email admin@empresa.com --password <senha>
+```
+
+Se o e-mail já existir naquele tenant, o script informa e não cria
+duplicado nem altera o usuário existente. A senha nunca é logada.
+
 `POST /companies` executa o provisionamento síncrono: cria a empresa como
 `PENDING`, cria o schema `tenant_<uuid_sem_hifens>`, aplica as migrations do
 tenant e responde `ACTIVE`. Em falha, a empresa fica `FAILED` e a resposta é
-`503`; o retry pode ser feito por `POST /companies/:id/provision`.
+`503`; o retry pode ser feito por `POST /companies/:id/provision`. O
+reprovisionamento também aplica migrations novas a tenants já `ACTIVE`
+(sem alterar o `provisionedAt` original).
 
 ## Scripts
 

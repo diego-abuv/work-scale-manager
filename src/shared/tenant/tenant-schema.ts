@@ -6,6 +6,10 @@ const UUID_PATTERN =
 export class TenantSchema {
   private constructor(private readonly schemaName: string) {}
 
+  static isValidUuid(value: unknown): value is string {
+    return typeof value === 'string' && UUID_PATTERN.test(value);
+  }
+
   static fromCompanyId(companyId: string): TenantSchema {
     if (typeof companyId !== 'string' || !UUID_PATTERN.test(companyId)) {
       throw new InvalidTenantSchemaError();

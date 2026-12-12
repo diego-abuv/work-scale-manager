@@ -25,6 +25,8 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:3500:3500"
+    env_file:
+      - .env
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://workscale:workscale_dev_password@postgres:5432/workscale

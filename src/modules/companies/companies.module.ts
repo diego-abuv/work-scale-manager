@@ -12,6 +12,7 @@ import { TENANT_PROVISIONER } from './domain/tenant-provisioner.port.js';
 import { PrismaCompanyRepository } from './infrastructure/repositories/prisma-company.repo.js';
 import { PgTenantProvisioner } from './infrastructure/provisioning/pg-tenant-provisioner.js';
 import { CompaniesController } from './presentation/companies.controller.js';
+import { AdminApiKeyGuard } from '../../shared/guards/admin-api-key.guard.js';
 import { LogInterceptor } from '../../shared/logger/logger.interceptor.js';
 
 @Module({
@@ -19,6 +20,7 @@ import { LogInterceptor } from '../../shared/logger/logger.interceptor.js';
   controllers: [CompaniesController],
   providers: [
     LogInterceptor,
+    AdminApiKeyGuard,
     CreateCompanyUseCase,
     ListCompaniesUseCase,
     GetCompanyByIdUseCase,

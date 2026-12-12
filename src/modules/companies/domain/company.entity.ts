@@ -145,6 +145,12 @@ export class Company {
     this.updatedAt = now;
   }
 
+  confirmActive(): void {
+    this._status = CompanyStatus.ACTIVE;
+    this.provisioningError = null;
+    this.updatedAt = new Date();
+  }
+
   markFailed(reason: string): void {
     const message = reason.trim();
 
