@@ -129,7 +129,7 @@ padrão `7d`): `POST /auth/refresh` recebe `{ companyId, refreshToken }` e
 devolve um novo par access + refresh, invalidando o refresh anterior
 (rotação); `POST /auth/logout` (JWT) revoga o refresh token informado. O
 refresh token é armazenado no schema do tenant apenas como hash SHA-256,
-nunca em texto claro — ver `docs/SCOPE.md` §3.5. Login e refresh têm rate
+nunca em texto claro — ver `docs/SCOPE.md` §4.5. Login e refresh têm rate
 limit por IP (`AUTH_LOGIN_RATE_LIMIT`, padrão 10/min, e
 `AUTH_REFRESH_RATE_LIMIT`, padrão 30/min, janela de
 `AUTH_RATE_LIMIT_TTL_SECONDS`, padrão 60s; exceder responde 429). Reusar um
@@ -194,7 +194,7 @@ npm run prisma:migrate:tenant
 
 ## Documentação
 
-- [`docs/SCOPE.md`](docs/SCOPE.md) — escopo, decisões e fases.
+- [`docs/SCOPE.md`](docs/SCOPE.md) — especificação do sistema: implementado, a implementar e decisões de arquitetura.
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — deploy, TLS, nginx e certificados.
-- [`AGENTS.md`](AGENTS.md) — convenções para colaboradores e agentes.
+- [`AGENTS.md`](AGENTS.md) — regras de trabalho, comandos e convenções para colaboradores e agentes.
 - [`docs/postman/WorkScaleManager.postman_collection.json`](docs/postman/WorkScaleManager.postman_collection.json) — coleção Postman (Health e Companies, fluxo principal e casos de erro), com ambiente em [`docs/postman/WorkScaleManager.postman_environment.json`](docs/postman/WorkScaleManager.postman_environment.json).

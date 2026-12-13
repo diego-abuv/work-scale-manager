@@ -1,11 +1,14 @@
 # SCOPE — Work Scale Manager
 
-Documento de escopo e decisões de arquitetura. Fonte da verdade para o desenvolvimento
-do MVP. Atualizar sempre que houver mudança de decisão.
+Especificação do sistema: o que ele é, o que já está implementado, o que será
+implementado e como, e as decisões de arquitetura vigentes. Fonte da verdade
+do produto; atualizar sempre que houver mudança de decisão. As regras de
+trabalho no repositório (commits, verificação, testes, convenções) ficam no
+[`AGENTS.md`](../AGENTS.md).
 
 ---
 
-## 1. Contexto e motivação
+## 1. Contexto e objetivo
 
 A PEC 221/19 altera o artigo 7º da Constituição para:
 
@@ -18,24 +21,186 @@ A PEC 221/19 altera o artigo 7º da Constituição para:
 **Status:** aprovada em dois turnos na Câmara (27/05/2026); segue para o Senado.
 
 **Problema:** empresas e RH precisam reorganizar escalas e jornadas de forma
-consistente, auditável e em conformidade com a transição legal.
+consistente, auditável e em conformidade com a transição legal, sem quebrar o
+funcionamento da operação.
 
----
+**Objetivo:** SaaS multi-tenant de gestão de escalas e jornadas, com foco em:
 
-## 2. Objetivo da aplicação
-
-API backend para gestão de escalas e jornadas de trabalho, com foco em:
-
-- Modelar escalas de forma **genérica e configurável** (6x1, 5x2, turnos, noturno etc.).
-- Gerar escalas mensais a partir de modelos.
-- Gerenciar pedidos de troca de turno entre funcionários com aprovação do RH.
+- Modelar escalas de forma **genérica e configurável** por empresa (6x1, 5x2, 12x36, turnos etc.).
+- Gerar escalas mensais a partir de padrões configurados.
+- Simular a transição de padrão (ex.: 6x1 → 5x2) mostrando onde falta gente.
+- Gerenciar solicitações de troca de escala com aprovação do RH.
 - Ser **multi-tenant** desde o início, para servir múltiplas empresas de forma isolada.
 
-**Público-alvo:** empresas / RH (B2B).
+**Público-alvo:** empresas / RH (B2B). Os usuários do sistema são ADMIN e HR,
+responsáveis por definir as escalas, e o funcionário comum, com acesso
+limitado às próprias informações (seção 3.9). O vínculo `User.employeeId` já
+modela essa relação e deve ser mantido.
+
+**Relação com o MVP:** o projeto é um **MVP construído com arquitetura de
+produto** — a primeira versão utilizável já nasce multi-tenant, com
+autenticação completa e padrões de qualidade de SaaS, em vez de ser um
+protótipo descartável a ser reescrito depois. "MVP" delimita o escopo
+funcional inicial, não a qualidade da fundação.
+
+**Objetivo do dono do projeto:** aprender construindo um sistema robusto —
+Clean Architecture, stack moderna de mercado (NestJS, TypeScript, Prisma,
+PostgreSQL) e um problema real de otimização com restrições da legislação
+trabalhista. A usabilidade final importa desde o desenho, e existe a
+possibilidade futura de o sistema virar produto.
 
 ---
 
-## 3. Decisões arquiteturais
+## 2. Implementado
+
+Estado desta branch. Ao mergear, esta tabela continua válida: o que está
+implementado aqui passa a estar implementado na branch de destino, sem
+precisar reescrever referências a branches.
+
+| Funcionalidade | Status |
+| --- | --- |
+| Fundação: Docker/Postgres, Dockerfile multi-stage, env validada, Swagger, Postman | ✅ Implementado |
+| Companies: CRUD com entidade rica, use cases e mappers; E2E com PostgreSQL real | ✅ Implementado |
+| Multi-tenant por schema: `TenantSchema`, runner de migrations com ledger/lock/checksum, provisionamento idempotente, `TenantContext`, `TenantPrismaService` com cache LRU | ✅ Implementado |
+| Auth JWT/RBAC: login resolvendo o tenant pelo `companyId`, `TenantInterceptor`, guards, `/companies` com `x-admin-key`, seed do primeiro ADMIN | ✅ Implementado |
+| Refresh token opaco (só hash SHA-256), rotação a cada uso, revogação no logout | ✅ Implementado |
+| Gestão de usuários: listar (ADMIN/HR), bloquear/desbloquear e deletar (ADMIN), trocar a própria senha, revogação imediata do access token de bloqueado/deletado | ✅ Implementado |
+| Hardening de auth: rate limit login/refresh, reprovisionamento automático de tenants `ACTIVE` no boot, pool por tenant limitado, rotação atômica de refresh com detecção de reuso, `ValidationPipe` global com whitelist, timing equalizado no login, 401 genérico para empresa inexistente/não `ACTIVE` e tenant desatualizado (P2021/P2022), política de senha forte, limpeza periódica de refresh tokens, Swagger com esquema `x-admin-key` | ✅ Implementado |
+| Modelos `Department`, `Employee`, `WorkSchedule`, `Shift`, `ShiftSwap` no schema do tenant | 🟡 Só modelagem (rascunho da fundação, sem API) |
+
+---
+
+## 3. A implementar
+
+Na ordem combinada, cada etapa em sua própria branch.
+
+### 3.1 `chore/code-quality`
+
+Qualidade de código, sem mudar comportamento:
+
+- `UserRole`/`USER_ROLES` saindo do domínio de auth para o `shared` (hoje `shared` importa de `modules/auth/domain`).
+- `@Injectable()` faltante no gerador de refresh token; guards registrados nos providers.
+- Tipagem do `expiresIn` do `JwtModule` sem `as never`.
+- Padronização de idioma de mensagens e descrições do Swagger.
+- Limpeza dos 4 `.gitkeep` vazios e dos arquivos órfãos `tenant-table-not-found` que o conector de publicação não apaga.
+
+### 3.2 Departamentos e funcionários
+
+- CRUD de departamentos e funcionários por tenant.
+- Permissões: ADMIN e HR gerenciam; funcionário só vê o próprio registro.
+
+### 3.3 Turnos e padrões de escala
+
+Nada fixo no código: cada empresa configura os próprios turnos, padrões e
+necessidades, porque empresas diferentes precisam de funcionários em
+períodos diferentes.
+
+- **Turno** cadastrável por empresa: nome, início e fim, podendo cruzar a
+  meia-noite (ex.: noite 19h–07h). O sistema não conhece "manhã"/"tarde"/"noite".
+- **Padrão de escala** como ciclo que se repete (6x1, 5x2, 12x36, 4x2): dias
+  trabalhados e dias de folga. É esse cadastro que alimenta o combo de
+  seleção no front.
+
+### 3.4 Atribuição e geração mensal
+
+- Atribuição liga funcionário, padrão, turno, **horário próprio** (entrada e
+  saída do funcionário; o turno é o agrupamento para cobertura, horários
+  exatos podem variar dentro da janela dele) e **data âncora**, que define em
+  que ponto do ciclo ele começa — é a âncora que permite duas pessoas no
+  mesmo 5x2 com folgas em dias diferentes.
+- Turno **fixo por funcionário** no MVP; rodízio entre turnos é evolução
+  futura (adiciona a regra do intervalo mínimo entre jornadas de forma séria).
+- A atribuição guarda **histórico**: troca de padrão aprovada vale a partir de
+  uma data, sem reescrever o passado.
+- Geração: a partir das atribuições, gerar os dias trabalhados de cada
+  funcionário no período, cada dia com o horário dele. A escala mensal é
+  consequência do padrão, não digitação manual.
+
+### 3.5 Cobertura e relatório de buracos
+
+- **Necessidade de cobertura**: mínimo de pessoas por departamento + turno +
+  dia da semana (ex.: produção, manhã, seg–sex: 10; sábado: 6; domingo: 4).
+- **Relatório de buracos**: cruzar a escala gerada com a necessidade e mostrar
+  onde a cobertura fica abaixo do mínimo, por departamento, turno e dia.
+  Existe antes de qualquer otimização: primeiro enxergar o problema.
+- É relatório **operacional** de cobertura, peça central da simulação; não
+  confundir com relatórios de compliance legal, horas extras, adicional
+  noturno e DSR, que seguem fora do escopo (seção 7).
+
+### 3.6 Front-end
+
+- Repositório separado, em **Next.js** (stack que o dono do projeto domina),
+  consumindo a API pelo contrato do Swagger. Fora do escopo deste repositório
+  e do MVP de back-end; é fase posterior, não exclusão definitiva.
+- **Momento de nascer:** depois da geração de escala e do relatório de
+  cobertura, **antes do otimizador**. Antes, a API ainda muda muito e o front
+  seria refeito a cada ajuste de contrato (Swagger e Postman cumprem o papel
+  de teste); depois do otimizador inteiro, o risco é construir a simulação
+  sem nunca vê-la numa tela — a grade mensal com os buracos é uma experiência
+  visual, e com front o projeto vira demonstrável.
+- Ao nascer, decidir a autenticação no navegador com calma (onde o token
+  fica, como o refresh funciona), para não desperdiçar a segurança do back-end.
+
+### 3.7 Otimizador de escalas
+
+- **Decisão: otimizador determinístico, não agente de IA.** Escala é problema
+  de restrições duras — horas semanais máximas, folgas do padrão, intervalo
+  mínimo entre jornadas e descanso semanal precisam ser garantidos. IA
+  generativa é probabilística, pode gerar escala ilegal com aparência de
+  correta, custa por chamada e não é reproduzível. Se a complexidade exigir,
+  avaliar solver de restrições (ex.: OR-Tools); para o MVP, heurística própria.
+- **Entrada:** funcionários com padrão, turno e horário; necessidade de
+  cobertura por departamento, turno e dia da semana; regras duras da
+  legislação e do padrão.
+- **Busca:** distribuição equilibrada de âncoras, melhorada com busca local —
+  mudar a âncora de um funcionário por vez, mantendo a troca apenas quando a
+  cobertura melhora sem violar regra nenhuma.
+- **Saída:** escala proposta + relatório dos buracos restantes.
+- **Papel do RH:** o algoritmo não decide o padrão de ninguém. O RH decide
+  "este departamento vai para 5x2"; o algoritmo responde qual é a melhor
+  distribuição de folgas e onde falta gente. O humano decide, o sistema
+  simula — essa simulação é a funcionalidade central do produto.
+- **Conta da transição:** no 6x1 cada pessoa cobre 6 de cada 7 dias; no 5x2,
+  5 de cada 7. Manter a mesma cobertura diária com a mesma carga diária exige
+  cerca de **20% mais gente**, ou cobertura menor em alguns dias, ou
+  redistribuição de horários. O algoritmo encontra a melhor distribuição
+  possível e aponta onde falta gente, para o RH decidir entre contratar,
+  remanejar ou aceitar a cobertura menor.
+
+### 3.8 Cache de dados (avaliar)
+
+- Hoje só existe o cache LRU de clients Prisma por tenant (seção 6). Sem
+  cache de dados (memória ou Redis), intencionalmente: consultas atuais são
+  leves e cache de dados traz o problema de invalidação.
+- Na fase de escalas, avaliar cache para leituras pesadas e pouco mutáveis
+  (ex.: grade mensal de uma empresa), sempre com medição antes de otimizar.
+
+### 3.9 Funções do funcionário e troca de escala
+
+Acesso limitado às próprias informações:
+
+1. **Visualizar a própria escala** gerada para o período.
+2. **Simular outras escalas**: escolher um padrão entre os já cadastrados
+   pela empresa e ver como ficaria a escala dele, sem alterar nada. Simulação
+   é só leitura e usa o mesmo motor de geração da escala oficial.
+3. **Solicitar a troca para a escala simulada**: a solicitação fica pendente
+   para HR/ADMIN decidirem — aprovar aplica o novo padrão a partir de uma
+   data combinada; rejeitar mantém o atual. O funcionário acompanha o
+   resultado da própria solicitação.
+
+**Concorrência na decisão:** dois usuários HR/ADMIN podem abrir a mesma
+solicitação ao mesmo tempo, um aprovar e o outro rejeitar. A **primeira
+decisão registrada vence**; a segunda recebe conflito, sem sobrescrever a
+primeira. Proteção pela mesma técnica da rotação atômica de refresh token:
+atualização condicional no banco, que só altera a solicitação se ela ainda
+estiver `PENDING`; se nenhuma linha for afetada, outra pessoa já decidiu e a
+API responde **409** mostrando a decisão que venceu. Nada de ler, decidir em
+memória e gravar por cima. Teste de concorrência obrigatório: duas decisões
+simultâneas, exatamente uma vence.
+
+---
+
+## 4. Decisões de arquitetura vigentes
 
 | Área           | Decisão                                                          |
 | -------------- | ---------------------------------------------------------------- |
@@ -50,9 +215,10 @@ API backend para gestão de escalas e jornadas de trabalho, com foco em:
 | Documentação   | Swagger (`@nestjs/swagger`)                                      |
 | Arquitetura    | Clean Architecture (domain / application / infra / presentation) |
 | Testes         | Vitest (TDD)                                                     |
-| Frontend       | Fora do escopo (apenas API)                                      |
+| Frontend       | Repositório separado (Next.js), fase posterior — seção 3.6       |
+| Otimizador     | Determinístico (busca local), não agente de IA — seção 3.7       |
 
-### 3.1 Multi-tenant: schema por UUID
+### 4.1 Multi-tenant: schema por UUID
 
 - O schema `public` (global) guarda `companies` com `id` (UUID), `name`, `slug`,
   `status` e `provisionedAt`.
@@ -105,12 +271,11 @@ Request
   -> Queries rodam no schema correto
 ```
 
-> Status atual: `TenantContext` existe como primitiva e guarda `companyId`.
-> `TenantSchema`, o runner de migrations, o provisionamento de empresas e o
-> `TenantPrismaService` já existem. O `TenantPrismaService` tem consumidor
-> desde a Fase 2.1: o repositório de usuários do tenant (`PrismaUserRepository`)
-> e o `TenantInterceptor`, que popula o `TenantContext` com o `companyId` do
-> JWT validado.
+> `TenantContext`, `TenantSchema`, o runner de migrations, o provisionamento
+> de empresas e o `TenantPrismaService` estão implementados. O
+> `TenantPrismaService` tem consumidor desde a Fase 2.1: o repositório de
+> usuários do tenant (`PrismaUserRepository`) e o `TenantInterceptor`, que
+> popula o `TenantContext` com o `companyId` do JWT validado.
 
 #### Criação de nova empresa (provisionamento)
 
@@ -158,10 +323,10 @@ migration real do tenant. Provisionar contra `prisma/tenant/migrations` vazio
 criaria um schema vazio e daria falsa sensação de sucesso; o runner rejeita
 diretório vazio.
 
-No MVP (1 tenant) a infra completa já existe; escalar é apenas criar novos schemas.
-Remover um tenant (drop do schema) é irreversível e fica fora do MVP.
+A infra multi-tenant completa já existe; escalar é apenas criar novos schemas.
+Remover um tenant (drop do schema) é irreversível e fica fora do escopo atual.
 
-### 3.2 Prisma: dois schemas
+### 4.2 Prisma: dois schemas
 
 Há dois arquivos de schema, cada um com seu client gerado e suas migrações:
 
@@ -193,7 +358,7 @@ Scripts npm:
 "prisma:migrate:tenant": "prisma migrate dev --config prisma7.tenant.config.ts"
 ```
 
-### 3.3 Estrutura de pastas (Clean Architecture)
+### 4.3 Estrutura de pastas (Clean Architecture)
 
 ```
 src/
@@ -243,7 +408,7 @@ modules/<modulo>/
 Regra de dependência: `presentation -> application -> domain` e
 `infrastructure -> domain`. O `domain` não depende de framework, Prisma ou HTTP.
 
-### 3.4 Convenções de camadas
+### 4.4 Convenções de camadas
 
 | Conceito                   | Quando usar                                                            | Pode conter                                                          |
 | -------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -270,7 +435,7 @@ Regra de dependência: `presentation -> application -> domain` e
   `DeleteCompanyUseCase` e use cases de leitura; não manter `CompanyService`
   como fonte paralela de regra.
 
-### 3.5 Autenticação e autorização (Fase 2.1)
+### 4.5 Autenticação e autorização (Fase 2.1)
 
 #### Login resolve o tenant pelo `companyId`
 
@@ -392,7 +557,7 @@ autenticado por uma chave compartilhada (`ADMIN_API_KEY`, mín. 16
 caracteres, obrigatória). Tokens JWT de tenant nunca acessam `/companies`,
 e a chave de admin nunca acessa rotas de tenant. Essa separação existe
 porque não há tabela global de usuários — criar uma só para o operador
-seria escopo além do MVP.
+seria escopo além do necessário.
 
 Decisões intencionais de autenticação:
 
@@ -422,69 +587,21 @@ e cria o usuário com role `ADMIN` e senha com `bcrypt`, via
 informa que o admin já existe e não cria duplicado nem altera o usuário
 existente. A senha é recebida por argumento CLI e nunca é logada.
 
----
+### 4.6 Infraestrutura
 
-## 4. Escopo do MVP
-
-### 4.1 Dentro do MVP
-
-- **Cadastro base:** Company, Employee, Department, WorkSchedule (modelos configuráveis).
-- **Geração de escalas:** gerar escala mensal a partir de um modelo.
-- **Pedido de troca de turno:** funcionário solicita, RH aprova/reprova.
-
-### 4.2 Fora do MVP (roadmap)
-
-- Relatórios / compliance legal.
-- Cálculo de horas extras, adicional noturno, DSR.
-- Ponto eletrônico integrado.
-- Frontend / portal do funcionário.
-
-### 4.3 Modelo de dados inicial
-
-**Global (`public`):**
-
-- `Company` — `id` (uuid), `name`, `slug` (unique), `status`
-  (`PENDING`/`ACTIVE`/`FAILED`), `provisionedAt?`, `provisioningError?`,
-  `createdAt`, `updatedAt`. `status` existe para rastrear provisionamento e
-  permitir retry seguro; `provisioningError` guarda o diagnóstico da última
-  falha e é limpo no sucesso.
-
-**Por tenant (`tenant_` + UUID sem hífens):**
-
-- `User` — `email` (unique), `passwordHash`, `role` (ADMIN/HR/EMPLOYEE), `isActive` (bloqueio de acesso),
-  `employeeId?` (relação 1:1 opcional com Employee). Credenciais ficam dentro do
-  tenant: um usuário pertence a uma única empresa.
-- `RefreshToken` — `tokenHash` (unique, SHA-256 do token opaco), `userId`,
-  `expiresAt`, `revokedAt?`. Guarda só o hash; o texto claro nunca é
-  persistido. Apagado em cascata com o usuário.
-- `Department` — `name`.
-- `Employee` — `name`, `email` (unique), `document` (unique), `hireDate`,
-  `departmentId`.
-- `WorkSchedule` — `name`, `weeklyHours`, `active`.
-- `Shift` — `employeeId`, `workScheduleId?`, `date`, `startTime`, `endTime`
-  (`HH:mm` em `VARCHAR(5)`), `status` (SCHEDULED/COMPLETED/ABSENT/CANCELLED).
-- `ShiftSwap` — `shiftId`, `requesterId`, `targetId`, `status`
-  (PENDING/APPROVED/REJECTED/CANCELLED).
-
-Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
-
----
-
-## 5. Infraestrutura
-
-### 5.1 Local
+#### 4.6.1 Local
 
 - **PostgreSQL via Docker** (`docker-compose.yml`).
 - **App roda no host** (`npm run start:dev`), conectando ao container.
 - Variável `DATABASE_URL` aponta para `localhost:5432`.
 
-### 5.2 Produção
+#### 4.6.2 Produção
 
 - Banco em **serviço separado** (RDS, Neon, Cloud SQL, VM dedicada).
 - App em container/instância própria.
 - Separar app e banco é feito via configuração (`DATABASE_URL` por ambiente).
 
-### 5.3 Dockerfile
+#### 4.6.3 Dockerfile
 
 - Multi-stage build (`builder` -> `production`).
 - Base `node:24-alpine`.
@@ -494,7 +611,7 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
   (o provisionamento lê esses SQL em runtime).
 - O client Prisma é gerado em `src/generated` e compilado para `dist/generated`.
 
-### 5.4 Variáveis de ambiente
+#### 4.6.4 Variáveis de ambiente
 
 - `PORT` — porta da aplicação.
 - `DATABASE_URL` — conexão do Postgres.
@@ -523,124 +640,69 @@ Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 
 ---
 
-## 6. Boas práticas
+## 5. Modelo de dados
 
-- **TDD:** escrever teste antes da implementação. Testes unitários espelham `src/`.
-- **POO:** entidades ricas no domain, sem dependência de framework.
-- **Cybersecurity:**
-  - JWT com expiração e refresh.
-  - Senhas com bcrypt.
-  - RBAC por guard.
-  - Validação/sanitização de toda entrada (`ValidationPipe` global com
-    `whitelist` + `transform`, no bootstrap e no setup E2E).
-  - Nome de schema sempre derivado de UUID validado.
-  - Segredos nunca commitados (`.env` no `.gitignore`).
-- **Cobertura de testes:**
-  - Thresholds mínimos: statements 90%, branches 85%, functions 90%, lines 90%.
-  - `coverage.include` explícito em `vitest.config.ts` para `config`, `domain`,
-    `application`, `infrastructure`, `shared` e `infra/prisma`. Sem `include`, o
-    Vitest mede apenas arquivos importados e produz falso positivo.
-  - `**/*.entity.ts` **não é excluído**: entidades com regras são testadas
-    unitariamente. Exclusões: entrypoints/wiring (`main.ts`, `app.module.ts`,
-    `**/*.module.ts`), DTOs, `src/generated/**` e `test/**`.
-  - Controllers e DTOs de apresentação são cobertos por E2E de contrato; mappers
-    de apresentação são testados unitariamente.
-  - `npm run test:cov` é obrigatório antes de push.
+### 5.1 Modelo atual
 
-- **Estratégia de testes:**
-  - **Unitários (sem banco):** entidades, use cases, mappers, repositórios com
-    Prisma mockado, `TenantContext`, `TenantSchema`, runner de migrations (com
-    client `pg` fake) e `TenantPrismaService`.
-  - **E2E (PostgreSQL real):** usa `workscale_test` no mesmo container local,
-    criado por `globalSetup`, migrado com `prisma migrate deploy` e limpo entre
-    testes. Provisionamento cria schemas `tenant_%` reais, validados via
-    `information_schema` e removidos no `beforeEach`/`afterAll`. Nunca usa mock
-    de `PrismaService`; valida SQL, constraints, `P2002`, `P2025`, `uuid`,
-    timestamps e contratos HTTP.
-  - Testes E2E rodam em série (`fileParallelism: false`) e o setup recusa rodar
-    contra banco cujo nome não termine em `_test`.
-  - Não usar `prisma migrate reset` no E2E.
-  - Testcontainers fica como evolução futura caso o CI exija isolamento maior.
+**Global (`public`):**
 
----
+- `Company` — `id` (uuid), `name`, `slug` (unique), `status`
+  (`PENDING`/`ACTIVE`/`FAILED`), `provisionedAt?`, `provisioningError?`,
+  `createdAt`, `updatedAt`. `status` existe para rastrear provisionamento e
+  permitir retry seguro; `provisioningError` guarda o diagnóstico da última
+  falha e é limpo no sucesso.
 
-## 7. Entregáveis
+**Por tenant (`tenant_` + UUID sem hífens):**
 
-### Fase 1 (Fundação) — concluída
+- `User` — `email` (unique), `passwordHash`, `role` (ADMIN/HR/EMPLOYEE), `isActive` (bloqueio de acesso),
+  `employeeId?` (relação 1:1 opcional com Employee). Credenciais ficam dentro do
+  tenant: um usuário pertence a uma única empresa.
+- `RefreshToken` — `tokenHash` (unique, SHA-256 do token opaco), `userId`,
+  `expiresAt`, `revokedAt?`. Guarda só o hash; o texto claro nunca é
+  persistido. Apagado em cascata com o usuário.
+- `Department` — `name`.
+- `Employee` — `name`, `email` (unique), `document` (unique), `hireDate`,
+  `departmentId`.
+- `WorkSchedule` — `name`, `weeklyHours`, `active`.
+- `Shift` — `employeeId`, `workScheduleId?`, `date`, `startTime`, `endTime`
+  (`HH:mm` em `VARCHAR(5)`), `status` (SCHEDULED/COMPLETED/ABSENT/CANCELLED).
+- `ShiftSwap` — `shiftId`, `requesterId`, `targetId`, `status`
+  (PENDING/APPROVED/REJECTED/CANCELLED).
 
-1. `docker-compose.yml` (Postgres).
-2. Dependências base instaladas (`@nestjs/config`, `@prisma/client`, `prisma`,
-   `@nestjs/swagger`, `class-validator`, `class-transformer`, `@nestjs/jwt`,
-   `@nestjs/passport`, `passport`, `passport-jwt`, `bcrypt`).
-3. `Dockerfile` multi-stage (corrigido para o Prisma 7).
-4. `.env.example` atualizado.
-5. `AGENTS.md`, `CLAUDE.md`, `docs/SCOPE.md`.
-6. `@nestjs/mau` removido.
+Enums (por tenant): `Role`, `ShiftStatus`, `SwapStatus`.
 
-### Fase 2 (Schema + Fundação multi-tenant) — concluída
+### 5.2 Evolução prevista
 
-1. ✅ `@prisma/adapter-pg` + `pg`.
-2. ✅ `prisma/global/schema.prisma` + `prisma7.config.ts`.
-3. ✅ `prisma/tenant/schema.prisma` + `prisma7.tenant.config.ts` com modelos do
-   MVP e primeira migration.
-4. ✅ Scripts npm de generate/migrate.
-5. ✅ `config/env.validation.ts` + validação no `ConfigModule`.
-6. ✅ `PrismaModule` / `PrismaService` (global).
-7. ✅ `TenantContext` (AsyncLocalStorage) implementado + testes unitários (4).
-8. ✅ Testes de Companies para create/findAll/findById/findBySlug/update/delete,
-   validação, conflitos, 404/400/409/503 (E2E com banco real a partir do P0).
-9. ✅ Thresholds de cobertura configurados (90/85/90/90) e `coverage.include`
-   explícito; cobertura real acima dos thresholds.
-10. ✅ Refatoração de Companies: entidade rica, use cases separados, mappers
-    Prisma↔domínio e apresentação, slug `kebab-case`, update vazio rejeitado e
-    testes de entidade/use cases/repositório/mappers.
-11. ✅ Modelos + primeira migration do schema tenant.
-12. ✅ `TenantSchema` + runner de migrações (via `pg`) com ledger, transação,
-    lock, checksum, rollback e status da empresa.
-13. ✅ `ProvisionCompanyUseCase` em TDD, com testes unitários e E2E com banco
-    real.
-14. ✅ Ajustes: Dockerfile (gera os dois clients e copia migrações), ESLint no
-    lugar do oxlint, `TENANT_MIGRATION_SCHEMA` no `.env`, nginx dev/prod e
-    bootstrap de TLS.
-15. ✅ `TenantPrismaService` com cache LRU (máx. 100 clients), `$disconnect()`
-    ao evictar e no shutdown, registrado/exportado no `PrismaModule`, com
-    testes unitários (contexto ausente, UUID inválido, reuso por tenant,
-    evicção LRU e destroy). Ainda sem consumidor: depende do
-    `TenantInterceptor` (Fase 2.1) para popular o `TenantContext`.
+O schema atual do tenant é um rascunho da fundação. O desenho da seção 3 deve
+guiar a evolução dele:
 
-### Fase 2.1 — Auth + runtime multi-tenant
-
-1. ✅ Auth JWT/RBAC + `User` dentro do tenant + login resolvendo o tenant
-   (`POST /auth/login` com `companyId` + e-mail + senha; JWT com `companyId`
-   e `role`; senha com `bcrypt`).
-2. ✅ `TenantInterceptor` populando `TenantContext` com `companyId`.
-3. ✅ Proteção dos endpoints globais (chave de admin em `/companies`) e de
-   tenant (JWT + `RolesGuard` em `/auth/users`, JWT em `/auth/me`).
-4. ✅ `TenantPrismaService` com consumidor (`PrismaUserRepository`).
-5. ✅ Bootstrap do primeiro ADMIN do tenant (seed `npm run seed:admin`,
-   idempotente, sem subir a API).
-6. ✅ Refresh token (hash SHA-256 no tenant, rotação a cada uso, revogação
-   no logout; `POST /auth/refresh` e `POST /auth/logout`).
+- `WorkSchedule` evolui para **padrão de escala** como ciclo (dias trabalhados
+  e de folga), não só nome e horas semanais.
+- Novos modelos: **turno** por empresa (nome, início, fim, cruza meia-noite),
+  **necessidade de cobertura** (departamento + turno + dia da semana +
+  mínimo) e **atribuição** (funcionário + padrão + turno + horário próprio +
+  data âncora, com histórico de vigência).
+- `Shift` passa a ser o dia gerado a partir da atribuição.
+- Solicitação de troca de escala do funcionário com status `PENDING` e
+  decisão única sob concorrência (seção 3.9), evoluindo o `ShiftSwap` atual.
 
 ---
 
-## 8. Ordem de execução
+## 6. Cache
 
-Ordem revisada para evitar dependência circular entre auth e provisionamento:
+- **Existe:** cache LRU de clients Prisma por tenant (máx. 100, seção 4.1),
+  que evita abrir conexão nova a cada requisição; pool por tenant limitado
+  (`TENANT_POOL_MAX`, padrão 5).
+- **Não existe:** cache de dados (memória ou Redis). Toda requisição vai ao
+  banco, inclusive a conferência do usuário a cada requisição autenticada —
+  preço aceito para a revogação imediata funcionar.
+- Avaliar cache de dados na fase de escalas, com medição (seção 3.8).
 
-```
-P0  ✅ coverage.include + exclusão de entidade removida
-P0  ✅ banco de teste workscale_test + globalSetup + migrate deploy
-P0  ✅ E2E de Companies com PostgreSQL real (sem mock de PrismaService)
-P1  ✅ refatoração de companies: entidade rica + use cases + mappers
-P1  ✅ testes unitários de entidade, use cases, repositório e mappers
-P1  ✅ cobertura limpa de logger e PrismaService
-P2  ✅ modelos + primeira migration do schema tenant
-P2  ✅ config/env.validation.ts
-P2  ✅ TenantSchema + runner de migrations (ledger/transação/lock)
-P2  ✅ provision-company.use-case + Company.status + testes com banco real
-P2  ✅ TenantPrismaService (LRU) + testes
-2.1 ✅ Auth JWT/RBAC + User no tenant + login
-2.1 ✅ TenantInterceptor + proteção de endpoints
-2.1 ✅ Bootstrap do primeiro ADMIN + refresh token
-```
+---
+
+## 7. Fora do escopo
+
+- Relatórios de compliance legal.
+- Cálculo de horas extras, adicional noturno, DSR.
+- Ponto eletrônico integrado.
+- Remoção de tenant (drop do schema) — irreversível, sem fluxo definido.
