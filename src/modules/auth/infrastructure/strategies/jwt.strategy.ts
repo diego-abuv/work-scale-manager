@@ -11,7 +11,7 @@ import type { AuthenticatedUser } from '../../../../shared/auth/authenticated-us
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
 import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { isTenantSchemaOutdatedError } from '../../../../shared/tenant/tenant-schema-outdated.js';
-import { USER_ROLES } from '../../domain/user.entity.js';
+import { USER_ROLES } from '../../../../shared/auth/user-role.js';
 import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { USER_REPOSITORY } from '../../domain/user.repository.port.js';
 

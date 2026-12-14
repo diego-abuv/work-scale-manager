@@ -1,5 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { USER_ROLES, type UserRole } from '../../domain/user.entity.js';
+import {
+  USER_ROLES,
+  type UserRole,
+} from '../../../../shared/auth/user-role.js';
 
 export class UserResponseDto {
   @ApiProperty({ example: 'd03843c5-1913-429f-9c46-574ecf64737f' })

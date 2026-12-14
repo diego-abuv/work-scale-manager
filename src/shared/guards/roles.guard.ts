@@ -8,7 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { AuthenticatedUser } from '../auth/authenticated-user.js';
 import { ROLES_KEY } from '../decorators/roles.decorator.js';
-import type { UserRole } from '../../modules/auth/domain/user.entity.js';
+import type { UserRole } from '../auth/user-role.js';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
