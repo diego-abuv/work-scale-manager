@@ -12,10 +12,9 @@ import {
   UnauthorizedException,
   UseGuards,
   UseInterceptors,
-  UsePipes,
-  ValidationPipe,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -74,11 +73,13 @@ export class AuthController {
   ) {}
 
   @Post('login')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ refresh: true })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login no tenant da empresa' })
   @ApiResponse({ status: 200, description: 'Token JWT emitido' })
   @ApiResponse({ status: 401, description: 'Credenciais invalidas' })
-  @UsePipes(new ValidationPipe({ transform: true }))
+  @ApiResponse({ status: 429, description: 'Muitas tentativas' })
   async login(@Body() dto: LoginRequestDto): Promise<LoginResponseDto> {
     try {
       const result = await this.loginUseCase.execute({
@@ -98,11 +99,13 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ login: true })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Renovar o token com o refresh token' })
   @ApiResponse({ status: 200, description: 'Novos tokens emitidos' })
   @ApiResponse({ status: 401, description: 'Refresh token invalido' })
-  @UsePipes(new ValidationPipe({ transform: true }))
+  @ApiResponse({ status: 429, description: 'Muitas tentativas' })
   async refresh(@Body() dto: RefreshRequestDto): Promise<LoginResponseDto> {
     try {
       const result = await this.refreshTokenUseCase.execute({
@@ -128,7 +131,6 @@ export class AuthController {
   @ApiOperation({ summary: 'Revogar o refresh token' })
   @ApiResponse({ status: 204, description: 'Refresh token revogado' })
   @ApiResponse({ status: 401, description: 'Nao autenticado' })
-  @UsePipes(new ValidationPipe({ transform: true }))
   async logout(
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Body() dto: LogoutRequestDto,
@@ -158,7 +160,6 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Nao autenticado' })
   @ApiResponse({ status: 403, description: 'Sem permissao' })
   @ApiResponse({ status: 409, description: 'Email ja em uso no tenant' })
-  @UsePipes(new ValidationPipe({ transform: true }))
   async createUser(
     @CurrentTenant() companyId: string | undefined,
     @Body() dto: CreateUserRequestDto,
@@ -310,7 +311,6 @@ export class AuthController {
   @ApiResponse({ status: 204, description: 'Senha alterada' })
   @ApiResponse({ status: 400, description: 'Nova senha invalida' })
   @ApiResponse({ status: 401, description: 'Senha atual invalida' })
-  @UsePipes(new ValidationPipe({ transform: true }))
   async changePassword(
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Body() dto: ChangePasswordRequestDto,

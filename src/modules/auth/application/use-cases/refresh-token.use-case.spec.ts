@@ -45,6 +45,8 @@ function createMocks() {
     create: vi.fn(),
     revoke: vi.fn(),
     revokeAllForUser: vi.fn(),
+    rotate: vi.fn(),
+    deleteStale: vi.fn(),
   };
   const userRepo: IUserRepository = {
     findByEmail: vi.fn(),
@@ -74,12 +76,7 @@ describe('RefreshTokenUseCase', () => {
       tokenHash: 'new-hash',
     });
     vi.mocked(issuer.sign).mockResolvedValue('new-access-token');
-    vi.mocked(refreshRepo.revoke).mockImplementation((token) =>
-      Promise.resolve(token),
-    );
-    vi.mocked(refreshRepo.create).mockImplementation((token) =>
-      Promise.resolve(token),
-    );
+    vi.mocked(refreshRepo.rotate).mockResolvedValue(true);
     const useCase = new RefreshTokenUseCase(
       refreshRepo,
       userRepo,
@@ -98,9 +95,9 @@ describe('RefreshTokenUseCase', () => {
       refreshToken: 'new-refresh-token',
     });
     expect(stored.isRevoked()).toBe(true);
-    expect(refreshRepo.revoke).toHaveBeenCalledWith(stored);
-    expect(refreshRepo.create).toHaveBeenCalledTimes(1);
-    const created = vi.mocked(refreshRepo.create).mock.calls[0]?.[0];
+    expect(refreshRepo.rotate).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(refreshRepo.rotate).mock.calls[0]?.[0]).toBe(stored);
+    const created = vi.mocked(refreshRepo.rotate).mock.calls[0]?.[1];
     expect(created?.tokenHash).toBe('new-hash');
     expect(created?.userId).toBe(USER_ID);
     expect(created?.expiresAt.getTime()).toBeGreaterThan(Date.now());
@@ -148,7 +145,7 @@ describe('RefreshTokenUseCase', () => {
     expect(issuer.sign).not.toHaveBeenCalled();
   });
 
-  it('rejects a revoked refresh token', async () => {
+  it('revokes every session when a revoked token is reused', async () => {
     const { refreshRepo, userRepo, issuer, generator } = createMocks();
     const stored = createStoredToken();
     stored.revoke();
@@ -167,14 +164,20 @@ describe('RefreshTokenUseCase', () => {
     ).rejects.toBeInstanceOf(RefreshTokenRevokedError);
 
     expect(issuer.sign).not.toHaveBeenCalled();
+    expect(refreshRepo.revokeAllForUser).toHaveBeenCalledWith(USER_ID);
   });
 
-  it('rejects with the generic error when the tenant is not provisioned', async () => {
+  it('revokes every session when rotation loses a concurrent race', async () => {
     const { refreshRepo, userRepo, issuer, generator } = createMocks();
+    const stored = createStoredToken();
     vi.mocked(generator.hash).mockReturnValue('stored-hash');
-    vi.mocked(refreshRepo.findByTokenHash).mockRejectedValue({
-      code: 'P2021',
+    vi.mocked(refreshRepo.findByTokenHash).mockResolvedValue(stored);
+    vi.mocked(userRepo.findById).mockResolvedValue(createUser());
+    vi.mocked(generator.generate).mockReturnValue({
+      token: 'new-refresh-token',
+      tokenHash: 'new-hash',
     });
+    vi.mocked(refreshRepo.rotate).mockResolvedValue(false);
     const useCase = new RefreshTokenUseCase(
       refreshRepo,
       userRepo,
@@ -185,10 +188,33 @@ describe('RefreshTokenUseCase', () => {
 
     await expect(
       useCase.execute({ companyId: COMPANY_ID, refreshToken: 'old' }),
-    ).rejects.toBeInstanceOf(InvalidRefreshTokenError);
+    ).rejects.toBeInstanceOf(RefreshTokenRevokedError);
 
+    expect(refreshRepo.revokeAllForUser).toHaveBeenCalledWith(USER_ID);
     expect(issuer.sign).not.toHaveBeenCalled();
   });
+
+  it.each(['P2021', 'P2022'])(
+    'rejects with the generic error when the tenant schema is outdated (%s)',
+    async (code) => {
+      const { refreshRepo, userRepo, issuer, generator } = createMocks();
+      vi.mocked(generator.hash).mockReturnValue('stored-hash');
+      vi.mocked(refreshRepo.findByTokenHash).mockRejectedValue({ code });
+      const useCase = new RefreshTokenUseCase(
+        refreshRepo,
+        userRepo,
+        issuer,
+        generator,
+        SEVEN_DAYS_MS,
+      );
+
+      await expect(
+        useCase.execute({ companyId: COMPANY_ID, refreshToken: 'old' }),
+      ).rejects.toBeInstanceOf(InvalidRefreshTokenError);
+
+      expect(issuer.sign).not.toHaveBeenCalled();
+    },
+  );
 
   it('propagates unexpected repository errors', async () => {
     const { refreshRepo, userRepo, issuer, generator } = createMocks();

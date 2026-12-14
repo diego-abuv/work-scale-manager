@@ -2,9 +2,11 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import { createHash } from 'node:crypto';
+import { Client } from 'pg';
 import { Server } from 'http';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
+import { createGlobalValidationPipe } from '../src/shared/http/validation-pipe.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { SeedAdminUseCase } from '../src/modules/auth/application/use-cases/seed-admin.use-case.js';
 import { TenantPrismaService } from '../src/infra/prisma/tenant-prisma.service.js';
@@ -81,6 +83,7 @@ describe('Auth (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(createGlobalValidationPipe());
     await app.init();
     httpServer = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
@@ -99,13 +102,13 @@ describe('Auth (e2e)', () => {
 
   it('logs in and resolves the tenant in /auth/me', async () => {
     const companyId = await createCompany(httpServer, 'acme');
-    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'Secret123!', 'HR');
 
     const token = await login(
       httpServer,
       companyId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
     );
 
     const me = await request(httpServer)
@@ -122,7 +125,7 @@ describe('Auth (e2e)', () => {
 
   it('rejects a wrong password and an unknown email with 401', async () => {
     const companyId = await createCompany(httpServer, 'acme');
-    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'Secret123!', 'HR');
 
     await request(httpServer)
       .post('/auth/login')
@@ -131,8 +134,33 @@ describe('Auth (e2e)', () => {
 
     await request(httpServer)
       .post('/auth/login')
-      .send({ companyId, email: 'nobody@acme.com', password: 'secret123' })
+      .send({ companyId, email: 'nobody@acme.com', password: 'Secret123!' })
       .expect(401);
+  });
+
+  it('rejects login with generic 401 when the tenant schema is outdated', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'Secret123!', 'HR');
+
+    const schema = `tenant_${companyId.replaceAll('-', '')}`;
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+
+    try {
+      await client.query(
+        `ALTER TABLE "${schema}"."User" DROP COLUMN "isActive"`,
+      );
+      await client.query(`DROP TABLE "${schema}"."RefreshToken"`);
+    } finally {
+      await client.end();
+    }
+
+    const response = await request(httpServer)
+      .post('/auth/login')
+      .send({ companyId, email: 'ana@acme.com', password: 'Secret123!' })
+      .expect(401);
+
+    expect(response.body).not.toHaveProperty('accessToken');
   });
 
   it('rejects a login with an invalid company id', async () => {
@@ -141,7 +169,7 @@ describe('Auth (e2e)', () => {
       .send({
         companyId: 'not-a-uuid',
         email: 'ana@acme.com',
-        password: 'secret123',
+        password: 'Secret123!',
       })
       .expect(400);
   });
@@ -153,12 +181,18 @@ describe('Auth (e2e)', () => {
   it('isolates tenants: a token from one company does not see the other', async () => {
     const firstId = await createCompany(httpServer, 'first-tenant');
     const secondId = await createCompany(httpServer, 'second-tenant');
-    await seedUser(tenantPrisma, firstId, 'ana@acme.com', 'secret123', 'ADMIN');
+    await seedUser(
+      tenantPrisma,
+      firstId,
+      'ana@acme.com',
+      'Secret123!',
+      'ADMIN',
+    );
     await seedUser(
       tenantPrisma,
       secondId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
       'ADMIN',
     );
 
@@ -166,13 +200,13 @@ describe('Auth (e2e)', () => {
       httpServer,
       firstId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
     );
     const secondToken = await login(
       httpServer,
       secondId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
     );
 
     const firstMe = await request(httpServer)
@@ -194,20 +228,20 @@ describe('Auth (e2e)', () => {
       tenantPrisma,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
       'ADMIN',
     );
     const adminToken = await login(
       httpServer,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
     );
 
     const created = await request(httpServer)
       .post('/auth/users')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ email: 'bia@acme.com', password: 'secret123', role: 'EMPLOYEE' })
+      .send({ email: 'bia@acme.com', password: 'Secret123!', role: 'EMPLOYEE' })
       .expect(201);
 
     expect((created.body as { email: string }).email).toBe('bia@acme.com');
@@ -219,7 +253,7 @@ describe('Auth (e2e)', () => {
       httpServer,
       companyId,
       'bia@acme.com',
-      'secret123',
+      'Secret123!',
     );
     expect(token).toBeTruthy();
   });
@@ -230,15 +264,15 @@ describe('Auth (e2e)', () => {
       tenantPrisma,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
       'ADMIN',
     );
-    await seedUser(tenantPrisma, companyId, 'hr@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'hr@acme.com', 'Secret123!', 'HR');
     await seedUser(
       tenantPrisma,
       companyId,
       'emp@acme.com',
-      'secret123',
+      'Secret123!',
       'EMPLOYEE',
     );
 
@@ -246,7 +280,7 @@ describe('Auth (e2e)', () => {
       httpServer,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
     );
     const list = await request(httpServer)
       .get('/auth/users')
@@ -269,7 +303,7 @@ describe('Auth (e2e)', () => {
       httpServer,
       companyId,
       'hr@acme.com',
-      'secret123',
+      'Secret123!',
     );
     await request(httpServer)
       .get('/auth/users')
@@ -280,7 +314,7 @@ describe('Auth (e2e)', () => {
       httpServer,
       companyId,
       'emp@acme.com',
-      'secret123',
+      'Secret123!',
     );
     await request(httpServer)
       .get('/auth/users')
@@ -296,21 +330,21 @@ describe('Auth (e2e)', () => {
       tenantPrisma,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
       'ADMIN',
     );
-    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'Secret123!', 'HR');
     const adminToken = await login(
       httpServer,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
     );
     const anaTokens = await loginTokens(
       httpServer,
       companyId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
     );
 
     const list = await request(httpServer)
@@ -336,7 +370,7 @@ describe('Auth (e2e)', () => {
 
     await request(httpServer)
       .post('/auth/login')
-      .send({ companyId, email: 'ana@acme.com', password: 'secret123' })
+      .send({ companyId, email: 'ana@acme.com', password: 'Secret123!' })
       .expect(401);
 
     await request(httpServer)
@@ -360,7 +394,7 @@ describe('Auth (e2e)', () => {
       .expect(200);
     expect((unblocked.body as { isActive: boolean }).isActive).toBe(true);
 
-    await login(httpServer, companyId, 'ana@acme.com', 'secret123');
+    await login(httpServer, companyId, 'ana@acme.com', 'Secret123!');
   });
 
   it('lets an ADMIN delete a user, removing refresh tokens with it', async () => {
@@ -369,21 +403,21 @@ describe('Auth (e2e)', () => {
       tenantPrisma,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
       'ADMIN',
     );
-    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'Secret123!', 'HR');
     const adminToken = await login(
       httpServer,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
     );
     const anaTokens = await loginTokens(
       httpServer,
       companyId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
     );
 
     const list = await request(httpServer)
@@ -411,7 +445,7 @@ describe('Auth (e2e)', () => {
 
     await request(httpServer)
       .post('/auth/login')
-      .send({ companyId, email: 'ana@acme.com', password: 'secret123' })
+      .send({ companyId, email: 'ana@acme.com', password: 'Secret123!' })
       .expect(401);
 
     await request(httpServer)
@@ -432,32 +466,35 @@ describe('Auth (e2e)', () => {
       tenantPrisma,
       companyId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
       'EMPLOYEE',
     );
     const tokens = await loginTokens(
       httpServer,
       companyId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
     );
 
     await request(httpServer)
       .patch('/auth/me/password')
       .set('Authorization', `Bearer ${tokens.accessToken}`)
-      .send({ currentPassword: 'wrong-password', newPassword: 'new-secret123' })
+      .send({
+        currentPassword: 'wrong-password',
+        newPassword: 'New-secret123!',
+      })
       .expect(401);
 
     await request(httpServer)
       .patch('/auth/me/password')
       .set('Authorization', `Bearer ${tokens.accessToken}`)
-      .send({ currentPassword: 'secret123', newPassword: 'short' })
+      .send({ currentPassword: 'Secret123!', newPassword: 'short' })
       .expect(400);
 
     await request(httpServer)
       .patch('/auth/me/password')
       .set('Authorization', `Bearer ${tokens.accessToken}`)
-      .send({ currentPassword: 'secret123', newPassword: 'new-secret123' })
+      .send({ currentPassword: 'Secret123!', newPassword: 'New-secret123!' })
       .expect(204);
 
     await request(httpServer)
@@ -467,10 +504,10 @@ describe('Auth (e2e)', () => {
 
     await request(httpServer)
       .post('/auth/login')
-      .send({ companyId, email: 'ana@acme.com', password: 'secret123' })
+      .send({ companyId, email: 'ana@acme.com', password: 'Secret123!' })
       .expect(401);
 
-    await login(httpServer, companyId, 'ana@acme.com', 'new-secret123');
+    await login(httpServer, companyId, 'ana@acme.com', 'New-secret123!');
   });
 
   it('rejects access tokens of blocked and deleted users immediately', async () => {
@@ -479,28 +516,28 @@ describe('Auth (e2e)', () => {
       tenantPrisma,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
       'ADMIN',
     );
-    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
-    await seedUser(tenantPrisma, companyId, 'bia@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'Secret123!', 'HR');
+    await seedUser(tenantPrisma, companyId, 'bia@acme.com', 'Secret123!', 'HR');
     const adminToken = await login(
       httpServer,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
     );
     const anaToken = await login(
       httpServer,
       companyId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
     );
     const biaToken = await login(
       httpServer,
       companyId,
       'bia@acme.com',
-      'secret123',
+      'Secret123!',
     );
 
     const list = await request(httpServer)
@@ -539,23 +576,23 @@ describe('Auth (e2e)', () => {
 
   it('forbids user creation for HR and for unauthenticated requests', async () => {
     const companyId = await createCompany(httpServer, 'acme');
-    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'Secret123!', 'HR');
     const hrToken = await login(
       httpServer,
       companyId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
     );
 
     await request(httpServer)
       .post('/auth/users')
       .set('Authorization', `Bearer ${hrToken}`)
-      .send({ email: 'bia@acme.com', password: 'secret123', role: 'EMPLOYEE' })
+      .send({ email: 'bia@acme.com', password: 'Secret123!', role: 'EMPLOYEE' })
       .expect(403);
 
     await request(httpServer)
       .post('/auth/users')
-      .send({ email: 'bia@acme.com', password: 'secret123', role: 'EMPLOYEE' })
+      .send({ email: 'bia@acme.com', password: 'Secret123!', role: 'EMPLOYEE' })
       .expect(401);
   });
 
@@ -565,20 +602,20 @@ describe('Auth (e2e)', () => {
       tenantPrisma,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
       'ADMIN',
     );
     const adminToken = await login(
       httpServer,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
     );
 
     await request(httpServer)
       .post('/auth/users')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ email: 'admin@acme.com', password: 'secret123', role: 'HR' })
+      .send({ email: 'admin@acme.com', password: 'Secret123!', role: 'HR' })
       .expect(409);
   });
 
@@ -597,12 +634,12 @@ describe('Auth (e2e)', () => {
 
   it('returns a refresh token on login and rotates it on refresh', async () => {
     const companyId = await createCompany(httpServer, 'acme');
-    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'Secret123!', 'HR');
     const tokens = await loginTokens(
       httpServer,
       companyId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
     );
     expect(tokens.refreshToken).toBeTruthy();
 
@@ -632,12 +669,12 @@ describe('Auth (e2e)', () => {
     await request(httpServer)
       .post('/auth/refresh')
       .send({ companyId, refreshToken: rotatedBody.refreshToken })
-      .expect(200);
+      .expect(401);
   });
 
   it('rejects an unknown or expired refresh token with 401', async () => {
     const companyId = await createCompany(httpServer, 'acme');
-    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'Secret123!', 'HR');
 
     await request(httpServer)
       .post('/auth/refresh')
@@ -667,12 +704,12 @@ describe('Auth (e2e)', () => {
 
   it('revokes the refresh token on logout', async () => {
     const companyId = await createCompany(httpServer, 'acme');
-    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'secret123', 'HR');
+    await seedUser(tenantPrisma, companyId, 'ana@acme.com', 'Secret123!', 'HR');
     const tokens = await loginTokens(
       httpServer,
       companyId,
       'ana@acme.com',
-      'secret123',
+      'Secret123!',
     );
 
     await request(httpServer)
@@ -706,7 +743,7 @@ describe('Auth (e2e)', () => {
     const first = await seedAdmin.execute({
       companyId,
       email: 'admin@acme.com',
-      password: 'secret123',
+      password: 'Secret123!',
     });
     expect(first.created).toBe(true);
     expect(first.user.role).toBe('ADMIN');
@@ -715,14 +752,14 @@ describe('Auth (e2e)', () => {
       httpServer,
       companyId,
       'admin@acme.com',
-      'secret123',
+      'Secret123!',
     );
     expect(token).toBeTruthy();
 
     const second = await seedAdmin.execute({
       companyId,
       email: 'admin@acme.com',
-      password: 'secret123',
+      password: 'Secret123!',
     });
     expect(second.created).toBe(false);
     expect(second.user.id).toBe(first.user.id);

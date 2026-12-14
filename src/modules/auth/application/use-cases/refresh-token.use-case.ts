@@ -1,8 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
-import { isTenantTableNotFoundError } from '../../../../shared/tenant/tenant-table-not-found.js';
+import { isTenantSchemaOutdatedError } from '../../../../shared/tenant/tenant-schema-outdated.js';
 import { RefreshToken } from '../../domain/refresh-token.entity.js';
 import {
   InvalidRefreshTokenError,
@@ -27,6 +27,8 @@ import type { LoginResult } from './login.use-case.js';
 
 @Injectable()
 export class RefreshTokenUseCase {
+  private readonly logger = new Logger(RefreshTokenUseCase.name);
+
   constructor(
     @Inject(REFRESH_TOKEN_REPOSITORY)
     private readonly refreshRepo: IRefreshTokenRepository,
@@ -51,6 +53,7 @@ export class RefreshTokenUseCase {
             throw new InvalidRefreshTokenError();
           }
           if (stored.isRevoked()) {
+            await this.refreshRepo.revokeAllForUser(stored.userId);
             throw new RefreshTokenRevokedError();
           }
           if (stored.isExpired()) {
@@ -68,7 +71,6 @@ export class RefreshTokenUseCase {
           }
 
           stored.revoke();
-          await this.refreshRepo.revoke(stored);
 
           const pair = this.generator.generate();
           const replacement = RefreshToken.create({
@@ -77,7 +79,12 @@ export class RefreshTokenUseCase {
             tokenHash: pair.tokenHash,
             expiresAt: new Date(Date.now() + this.refreshTtlMs),
           });
-          await this.refreshRepo.create(replacement);
+          const rotated = await this.refreshRepo.rotate(stored, replacement);
+
+          if (!rotated) {
+            await this.refreshRepo.revokeAllForUser(user.id);
+            throw new RefreshTokenRevokedError();
+          }
 
           const payload: AuthTokenPayload = {
             userId: user.id,
@@ -94,7 +101,10 @@ export class RefreshTokenUseCase {
         },
       );
     } catch (error) {
-      if (isTenantTableNotFoundError(error)) {
+      if (isTenantSchemaOutdatedError(error)) {
+        this.logger.warn(
+          `Refresh rejected for outdated tenant schema (company ${command.companyId})`,
+        );
         throw new InvalidRefreshTokenError();
       }
 

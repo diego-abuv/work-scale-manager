@@ -1,11 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
-import { isTenantTableNotFoundError } from '../../../../shared/tenant/tenant-table-not-found.js';
+import { isTenantSchemaOutdatedError } from '../../../../shared/tenant/tenant-schema-outdated.js';
 import { InvalidCredentialsError } from '../../domain/errors/auth.errors.js';
 import type { IPasswordHasher } from '../../domain/password-hasher.port.js';
-import { PASSWORD_HASHER } from '../../domain/password-hasher.port.js';
+import {
+  DUMMY_PASSWORD_HASH,
+  PASSWORD_HASHER,
+} from '../../domain/password-hasher.port.js';
 import { RefreshToken } from '../../domain/refresh-token.entity.js';
 import type { IRefreshTokenGenerator } from '../../domain/refresh-token-generator.port.js';
 import {
@@ -21,6 +24,11 @@ import type {
 import { TOKEN_ISSUER } from '../../domain/token-issuer.port.js';
 import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { USER_REPOSITORY } from '../../domain/user.repository.port.js';
+import { CompanyStatus } from '../../../companies/domain/company.entity.js';
+import {
+  COMPANY_REPOSITORY,
+  type ICompanyRepository,
+} from '../../../companies/domain/company.repository.port.js';
 import type { LoginCommand } from '../commands/login.command.js';
 
 export interface LoginResult {
@@ -30,6 +38,8 @@ export interface LoginResult {
 
 @Injectable()
 export class LoginUseCase {
+  private readonly logger = new Logger(LoginUseCase.name);
+
   constructor(
     @Inject(USER_REPOSITORY) private readonly repo: IUserRepository,
     @Inject(PASSWORD_HASHER) private readonly hasher: IPasswordHasher,
@@ -39,11 +49,20 @@ export class LoginUseCase {
     @Inject(REFRESH_TOKEN_GENERATOR)
     private readonly generator: IRefreshTokenGenerator,
     @Inject(REFRESH_TOKEN_TTL_MS) private readonly refreshTtlMs: number,
+    @Inject(COMPANY_REPOSITORY)
+    private readonly companyRepo: ICompanyRepository,
   ) {}
 
   async execute(command: LoginCommand): Promise<LoginResult> {
     TenantSchema.fromCompanyId(command.companyId);
     const email = command.email.trim().toLowerCase();
+
+    const company = await this.companyRepo.findById(command.companyId);
+
+    if (!company || company.status !== CompanyStatus.ACTIVE) {
+      await this.hasher.compare(command.password, DUMMY_PASSWORD_HASH);
+      throw new InvalidCredentialsError();
+    }
 
     try {
       return await TenantContext.run(
@@ -52,6 +71,7 @@ export class LoginUseCase {
           const user = await this.repo.findByEmail(email);
 
           if (!user) {
+            await this.hasher.compare(command.password, DUMMY_PASSWORD_HASH);
             throw new InvalidCredentialsError();
           }
 
@@ -88,7 +108,10 @@ export class LoginUseCase {
         },
       );
     } catch (error) {
-      if (isTenantTableNotFoundError(error)) {
+      if (isTenantSchemaOutdatedError(error)) {
+        this.logger.warn(
+          `Login rejected for outdated tenant schema (company ${command.companyId})`,
+        );
         throw new InvalidCredentialsError();
       }
 

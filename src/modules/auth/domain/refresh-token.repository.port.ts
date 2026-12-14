@@ -7,4 +7,6 @@ export interface IRefreshTokenRepository {
   create(token: RefreshToken): Promise<RefreshToken>;
   revoke(token: RefreshToken): Promise<RefreshToken>;
   revokeAllForUser(userId: string): Promise<void>;
+  rotate(current: RefreshToken, replacement: RefreshToken): Promise<boolean>;
+  deleteStale(cutoff: Date): Promise<number>;
 }

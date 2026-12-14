@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from '../../infra/prisma/prisma.module.js';
+import { CompaniesModule } from '../companies/companies.module.js';
 import { TenantInterceptor } from '../../shared/interceptors/tenant.interceptor.js';
 import { LogInterceptor } from '../../shared/logger/logger.interceptor.js';
 import { BlockUserUseCase } from './application/use-cases/block-user.use-case.js';
@@ -12,6 +14,7 @@ import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case.
 import { ListUsersUseCase } from './application/use-cases/list-users.use-case.js';
 import { LoginUseCase } from './application/use-cases/login.use-case.js';
 import { LogoutUseCase } from './application/use-cases/logout.use-case.js';
+import { RefreshTokenCleanupService } from './application/refresh-token-cleanup.service.js';
 import { RefreshTokenUseCase } from './application/use-cases/refresh-token.use-case.js';
 import { SeedAdminUseCase } from './application/use-cases/seed-admin.use-case.js';
 import { UnblockUserUseCase } from './application/use-cases/unblock-user.use-case.js';
@@ -35,7 +38,29 @@ import { AuthController } from './presentation/auth.controller.js';
 @Module({
   imports: [
     PrismaModule,
+    CompaniesModule,
     PassportModule,
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        throttlers: [
+          {
+            name: 'login',
+            limit: configService.getOrThrow<number>('AUTH_LOGIN_RATE_LIMIT'),
+            ttl:
+              configService.getOrThrow<number>('AUTH_RATE_LIMIT_TTL_SECONDS') *
+              1000,
+          },
+          {
+            name: 'refresh',
+            limit: configService.getOrThrow<number>('AUTH_REFRESH_RATE_LIMIT'),
+            ttl:
+              configService.getOrThrow<number>('AUTH_RATE_LIMIT_TTL_SECONDS') *
+              1000,
+          },
+        ],
+      }),
+    }),
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
@@ -63,6 +88,7 @@ import { AuthController } from './presentation/auth.controller.js';
     RefreshTokenUseCase,
     LogoutUseCase,
     SeedAdminUseCase,
+    RefreshTokenCleanupService,
     PrismaUserRepository,
     PrismaRefreshTokenRepository,
     BcryptPasswordHasher,

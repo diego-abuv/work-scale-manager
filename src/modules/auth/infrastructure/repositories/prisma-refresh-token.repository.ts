@@ -33,6 +33,35 @@ export class PrismaRefreshTokenRepository implements IRefreshTokenRepository {
     return toDomain(updated);
   }
 
+  async rotate(
+    current: RefreshToken,
+    replacement: RefreshToken,
+  ): Promise<boolean> {
+    return this.tenantPrisma.client.$transaction(async (tx) => {
+      const { count } = await tx.refreshToken.updateMany({
+        where: { id: current.id, revokedAt: null },
+        data: { revokedAt: current.revokedAt ?? new Date() },
+      });
+
+      if (count === 0) {
+        return false;
+      }
+
+      await tx.refreshToken.create({ data: toPersistence(replacement) });
+      return true;
+    });
+  }
+
+  async deleteStale(cutoff: Date): Promise<number> {
+    const { count } = await this.tenantPrisma.client.refreshToken.deleteMany({
+      where: {
+        OR: [{ expiresAt: { lt: cutoff } }, { revokedAt: { lt: cutoff } }],
+      },
+    });
+
+    return count;
+  }
+
   async revokeAllForUser(userId: string): Promise<void> {
     await this.tenantPrisma.client.refreshToken.updateMany({
       where: { userId, revokedAt: null },

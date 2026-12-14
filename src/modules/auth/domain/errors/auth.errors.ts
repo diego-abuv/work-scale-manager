@@ -62,8 +62,12 @@ export class UserInvalidPasswordHashError extends Error {
 }
 
 export class UserInvalidPasswordError extends Error {
-  constructor() {
-    super('User password must have at least 8 characters');
+  constructor(violations: string[] = []) {
+    super(
+      violations.length > 0
+        ? `Invalid password: ${violations.join('; ')}`
+        : 'Invalid password',
+    );
     this.name = 'UserInvalidPasswordError';
   }
 }

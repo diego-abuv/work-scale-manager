@@ -7,6 +7,9 @@ const MIN_ADMIN_API_KEY_LENGTH = 16;
 const JWT_EXPIRES_IN_PATTERN = /^\d+[smhd]$/;
 const NODE_ENVIRONMENTS = ['development', 'test', 'production'] as const;
 const SCHEMA_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/;
+const DEFAULT_AUTH_LOGIN_RATE_LIMIT = 10;
+const DEFAULT_AUTH_REFRESH_RATE_LIMIT = 30;
+const DEFAULT_AUTH_RATE_LIMIT_TTL_SECONDS = 60;
 
 function asString(value: unknown): string | null {
   if (
@@ -155,6 +158,50 @@ function parseTenantMigrationSchema(
   return text;
 }
 
+function parseBoundedInteger(
+  value: unknown,
+  errors: string[],
+  name: string,
+  defaultValue: number,
+  min: number,
+  max: number,
+): number {
+  if (value === undefined) return defaultValue;
+
+  const text = asString(value);
+  const parsed = Number(text);
+
+  if (
+    text === null ||
+    !/^\d+$/.test(text) ||
+    !Number.isInteger(parsed) ||
+    parsed < min ||
+    parsed > max
+  ) {
+    errors.push(`${name} must be an integer between ${min} and ${max}`);
+    return defaultValue;
+  }
+
+  return parsed;
+}
+
+function parseBooleanFlag(
+  value: unknown,
+  errors: string[],
+  name: string,
+  defaultValue: boolean,
+): boolean {
+  if (value === undefined) return defaultValue;
+
+  const text = asString(value);
+  if (text !== 'true' && text !== 'false') {
+    errors.push(`${name} must be either "true" or "false"`);
+    return defaultValue;
+  }
+
+  return text === 'true';
+}
+
 export function validateEnv(
   config: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -175,6 +222,60 @@ export function validateEnv(
     config.JWT_REFRESH_EXPIRES_IN,
     errors,
   );
+  const authLoginRateLimit = parseBoundedInteger(
+    config.AUTH_LOGIN_RATE_LIMIT,
+    errors,
+    'AUTH_LOGIN_RATE_LIMIT',
+    DEFAULT_AUTH_LOGIN_RATE_LIMIT,
+    1,
+    10000,
+  );
+  const authRefreshRateLimit = parseBoundedInteger(
+    config.AUTH_REFRESH_RATE_LIMIT,
+    errors,
+    'AUTH_REFRESH_RATE_LIMIT',
+    DEFAULT_AUTH_REFRESH_RATE_LIMIT,
+    1,
+    10000,
+  );
+  const authRateLimitTtlSeconds = parseBoundedInteger(
+    config.AUTH_RATE_LIMIT_TTL_SECONDS,
+    errors,
+    'AUTH_RATE_LIMIT_TTL_SECONDS',
+    DEFAULT_AUTH_RATE_LIMIT_TTL_SECONDS,
+    1,
+    86400,
+  );
+  const refreshTokenCleanupIntervalHours = parseBoundedInteger(
+    config.REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS,
+    errors,
+    'REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS',
+    24,
+    0,
+    720,
+  );
+  const refreshTokenRetentionDays = parseBoundedInteger(
+    config.REFRESH_TOKEN_RETENTION_DAYS,
+    errors,
+    'REFRESH_TOKEN_RETENTION_DAYS',
+    30,
+    1,
+    3650,
+  );
+  const tenantPoolMax = parseBoundedInteger(
+    config.TENANT_POOL_MAX,
+    errors,
+    'TENANT_POOL_MAX',
+    5,
+    1,
+    20,
+  );
+  const autoReprovisionOnBoot = parseBooleanFlag(
+    config.AUTO_REPROVISION_ON_BOOT,
+    errors,
+    'AUTO_REPROVISION_ON_BOOT',
+    true,
+  );
   const tenantMigrationSchema = parseTenantMigrationSchema(
     config.TENANT_MIGRATION_SCHEMA,
     errors,
@@ -193,6 +294,13 @@ export function validateEnv(
     ADMIN_API_KEY: adminApiKey,
     JWT_EXPIRES_IN: jwtExpiresIn,
     JWT_REFRESH_EXPIRES_IN: jwtRefreshExpiresIn,
+    AUTH_LOGIN_RATE_LIMIT: authLoginRateLimit,
+    AUTH_REFRESH_RATE_LIMIT: authRefreshRateLimit,
+    AUTH_RATE_LIMIT_TTL_SECONDS: authRateLimitTtlSeconds,
+    AUTO_REPROVISION_ON_BOOT: autoReprovisionOnBoot,
+    TENANT_POOL_MAX: tenantPoolMax,
+    REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS: refreshTokenCleanupIntervalHours,
+    REFRESH_TOKEN_RETENTION_DAYS: refreshTokenRetentionDays,
     ...(tenantMigrationSchema === undefined
       ? {}
       : { TENANT_MIGRATION_SCHEMA: tenantMigrationSchema }),

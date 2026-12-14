@@ -35,7 +35,9 @@ import { TenantContext } from '../../shared/tenant/tenant.context.js';
 import { InvalidTenantSchemaError } from '../../shared/tenant/tenant.errors.js';
 
 const config = {
-  get: vi.fn().mockReturnValue('postgresql://localhost/workscale'),
+  get: vi.fn((key: string): number | string =>
+    key === 'TENANT_POOL_MAX' ? 5 : 'postgresql://localhost/workscale',
+  ),
 };
 
 function companyId(index: number): string {
@@ -47,7 +49,9 @@ describe('TenantPrismaService', () => {
     vi.clearAllMocks();
     mocks.adapters.length = 0;
     mocks.clients.length = 0;
-    config.get.mockReturnValue('postgresql://localhost/workscale');
+    config.get.mockImplementation((key: string): number | string =>
+      key === 'TENANT_POOL_MAX' ? 5 : 'postgresql://localhost/workscale',
+    );
   });
 
   it('requires an active tenant context', () => {
@@ -89,6 +93,24 @@ describe('TenantPrismaService', () => {
       { schema: 'tenant_00000000000040008000000000000002' },
     ]);
     expect(config.get).toHaveBeenCalledWith('DATABASE_URL');
+    expect(mocks.adapters[0]?.connection).toEqual({
+      connectionString: 'postgresql://localhost/workscale',
+      max: 5,
+    });
+  });
+
+  it('uses the configured pool size for each tenant', () => {
+    config.get.mockImplementation((key: string): number | string =>
+      key === 'TENANT_POOL_MAX' ? 2 : 'postgresql://localhost/workscale',
+    );
+    const service = new TenantPrismaService(config as unknown as ConfigService);
+
+    TenantContext.run({ companyId: companyId(1) }, () => service.client);
+
+    expect(mocks.adapters[0]?.connection).toEqual({
+      connectionString: 'postgresql://localhost/workscale',
+      max: 2,
+    });
   });
 
   it('disconnects the least recently used client when the cache is full', async () => {

@@ -8,12 +8,11 @@ import {
 } from '../../domain/errors/auth.errors.js';
 import type { IPasswordHasher } from '../../domain/password-hasher.port.js';
 import { PASSWORD_HASHER } from '../../domain/password-hasher.port.js';
+import { passwordPolicyViolations } from '../../domain/password-policy.js';
 import { User } from '../../domain/user.entity.js';
 import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { USER_REPOSITORY } from '../../domain/user.repository.port.js';
 import type { CreateUserCommand } from '../commands/create-user.command.js';
-
-const MIN_PASSWORD_LENGTH = 8;
 
 @Injectable()
 export class CreateUserUseCase {
@@ -25,8 +24,10 @@ export class CreateUserUseCase {
   async execute(command: CreateUserCommand): Promise<User> {
     TenantSchema.fromCompanyId(command.companyId);
 
-    if (command.password.length < MIN_PASSWORD_LENGTH) {
-      throw new UserInvalidPasswordError();
+    const violations = passwordPolicyViolations(command.password);
+
+    if (violations.length > 0) {
+      throw new UserInvalidPasswordError(violations);
     }
 
     const email = command.email.trim().toLowerCase();

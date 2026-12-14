@@ -15,7 +15,7 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
     nginx/TLS, cobertura com `include` explícito, E2E com PostgreSQL real,
     módulo `companies` refatorado e provisionamento de tenant com ledger de
     migrations.
-- **Fase 2.1 (auth + runtime multi-tenant):** em andamento.
+- **Fase 2.1 (auth + runtime multi-tenant):** concluída.
   - Pronto: login resolvendo o tenant (`POST /auth/login` com `companyId` +
     e-mail + senha), JWT com `companyId` e `role`, `JwtAuthGuard` + `RolesGuard`,
     `TenantInterceptor` populando o `TenantContext`, `@CurrentTenant`/`@Roles`,
@@ -91,26 +91,26 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Endpoints atuais
 
-| Método   | Rota                       | Descrição                           |
-| -------- | -------------------------- | ----------------------------------- |
-| `GET`    | `/health`                  | Health check                        |
+| Método   | Rota                       | Descrição                                     |
+| -------- | -------------------------- | --------------------------------------------- |
+| `GET`    | `/health`                  | Health check                                  |
 | `POST`   | `/auth/login`              | Login no tenant (retorna JWT + refresh token) |
-| `POST`   | `/auth/refresh`            | Renova access + refresh token (rotação) |
-| `POST`   | `/auth/logout`             | Revoga o refresh token (JWT)          |
-| `GET`    | `/auth/me`                 | Usuário autenticado e tenant atual  |
-| `POST`   | `/auth/users`              | Criar usuário no tenant (ADMIN)     |
-| `GET`    | `/auth/users`              | Lista usuários do tenant (ADMIN/HR) |
-| `PATCH`  | `/auth/users/:id/block`    | Bloqueia usuário do tenant (ADMIN)  |
-| `PATCH`  | `/auth/users/:id/unblock`  | Desbloqueia usuário do tenant (ADMIN) |
-| `DELETE` | `/auth/users/:id`          | Remove usuário do tenant (ADMIN)    |
-| `PATCH`  | `/auth/me/password`        | Troca a própria senha (JWT)         |
-| `GET`    | `/companies`               | Lista empresas (chave de admin)     |
-| `POST`   | `/companies`               | Cria empresa e provisiona o tenant  |
-| `GET`    | `/companies/:id`           | Busca empresa por ID                |
-| `GET`    | `/companies/slug/:slug`    | Busca empresa por slug              |
-| `POST`   | `/companies/:id/provision` | Reprovisiona o tenant (idempotente) |
-| `PATCH`  | `/companies/:id`           | Atualiza empresa                    |
-| `DELETE` | `/companies/:id`           | Remove empresa                      |
+| `POST`   | `/auth/refresh`            | Renova access + refresh token (rotação)       |
+| `POST`   | `/auth/logout`             | Revoga o refresh token (JWT)                  |
+| `GET`    | `/auth/me`                 | Usuário autenticado e tenant atual            |
+| `POST`   | `/auth/users`              | Criar usuário no tenant (ADMIN)               |
+| `GET`    | `/auth/users`              | Lista usuários do tenant (ADMIN/HR)           |
+| `PATCH`  | `/auth/users/:id/block`    | Bloqueia usuário do tenant (ADMIN)            |
+| `PATCH`  | `/auth/users/:id/unblock`  | Desbloqueia usuário do tenant (ADMIN)         |
+| `DELETE` | `/auth/users/:id`          | Remove usuário do tenant (ADMIN)              |
+| `PATCH`  | `/auth/me/password`        | Troca a própria senha (JWT)                   |
+| `GET`    | `/companies`               | Lista empresas (chave de admin)               |
+| `POST`   | `/companies`               | Cria empresa e provisiona o tenant            |
+| `GET`    | `/companies/:id`           | Busca empresa por ID                          |
+| `GET`    | `/companies/slug/:slug`    | Busca empresa por slug                        |
+| `POST`   | `/companies/:id/provision` | Reprovisiona o tenant (idempotente)           |
+| `PATCH`  | `/companies/:id`           | Atualiza empresa                              |
+| `DELETE` | `/companies/:id`           | Remove empresa                                |
 
 As rotas de `/companies` exigem o header `x-admin-key` com o valor de
 `ADMIN_API_KEY` (admin global/operador). As rotas de tenant (`/auth/me`,
@@ -129,7 +129,15 @@ padrão `7d`): `POST /auth/refresh` recebe `{ companyId, refreshToken }` e
 devolve um novo par access + refresh, invalidando o refresh anterior
 (rotação); `POST /auth/logout` (JWT) revoga o refresh token informado. O
 refresh token é armazenado no schema do tenant apenas como hash SHA-256,
-nunca em texto claro — ver `docs/SCOPE.md` §3.5.
+nunca em texto claro — ver `docs/SCOPE.md` §4.5. Login e refresh têm rate
+limit por IP (`AUTH_LOGIN_RATE_LIMIT`, padrão 10/min, e
+`AUTH_REFRESH_RATE_LIMIT`, padrão 30/min, janela de
+`AUTH_RATE_LIMIT_TTL_SECONDS`, padrão 60s; exceder responde 429). Reusar um
+refresh token já revogado revoga todas as sessões do usuário. Empresa
+inexistente ou não `ACTIVE` responde o mesmo 401 genérico de credenciais
+inválidas. Senhas novas (criar usuário, trocar a própria senha e seed do
+ADMIN) seguem política forte: mínimo de 8 caracteres, máximo de 72 bytes e
+obrigatoriedade de letra minúscula, maiúscula, número e caractere especial.
 
 O primeiro ADMIN de um tenant é criado com o script de seed, sem subir a
 API (a criação de usuário pela rota exige um ADMIN já autenticado):
@@ -146,7 +154,17 @@ duplicado nem altera o usuário existente. A senha nunca é logada.
 tenant e responde `ACTIVE`. Em falha, a empresa fica `FAILED` e a resposta é
 `503`; o retry pode ser feito por `POST /companies/:id/provision`. O
 reprovisionamento também aplica migrations novas a tenants já `ACTIVE`
-(sem alterar o `provisionedAt` original).
+(sem alterar o `provisionedAt` original). Na subida da API, os tenants
+`ACTIVE` são reprovisionados automaticamente (só migrations pendentes, com
+log por empresa; falha em uma empresa não derruba a API nem bloqueia as
+demais) — desligável com `AUTO_REPROVISION_ON_BOOT=false`. Cada tenant tem
+pool de conexões próprio limitado por `TENANT_POOL_MAX` (padrão 5). Refresh
+tokens expirados ou revogados há mais de `REFRESH_TOKEN_RETENTION_DAYS`
+(padrão 30) são apagados periodicamente
+(`REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS`, padrão 24; `0` desliga). Toda rota
+é validada por um `ValidationPipe` global com `whitelist`, que descarta
+campos fora do DTO. No Swagger (`/api/docs`), o botão Authorize aceita o
+JWT e a chave `x-admin-key` das rotas de companies.
 
 ## Scripts
 
@@ -176,7 +194,7 @@ npm run prisma:migrate:tenant
 
 ## Documentação
 
-- [`docs/SCOPE.md`](docs/SCOPE.md) — escopo, decisões e fases.
+- [`docs/SCOPE.md`](docs/SCOPE.md) — especificação do sistema: implementado, a implementar e decisões de arquitetura.
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — deploy, TLS, nginx e certificados.
-- [`AGENTS.md`](AGENTS.md) — convenções para colaboradores e agentes.
+- [`AGENTS.md`](AGENTS.md) — regras de trabalho, comandos e convenções para colaboradores e agentes.
 - [`docs/postman/WorkScaleManager.postman_collection.json`](docs/postman/WorkScaleManager.postman_collection.json) — coleção Postman (Health e Companies, fluxo principal e casos de erro), com ambiente em [`docs/postman/WorkScaleManager.postman_environment.json`](docs/postman/WorkScaleManager.postman_environment.json).

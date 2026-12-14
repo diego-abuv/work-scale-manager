@@ -25,6 +25,13 @@ describe('validateEnv', () => {
       NODE_ENV: 'development',
       JWT_EXPIRES_IN: '1h',
       JWT_REFRESH_EXPIRES_IN: '7d',
+      AUTH_LOGIN_RATE_LIMIT: 10,
+      AUTH_REFRESH_RATE_LIMIT: 30,
+      AUTH_RATE_LIMIT_TTL_SECONDS: 60,
+      AUTO_REPROVISION_ON_BOOT: true,
+      TENANT_POOL_MAX: 5,
+      REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS: 24,
+      REFRESH_TOKEN_RETENTION_DAYS: 30,
     });
     expect(result.TENANT_MIGRATION_SCHEMA).toBeUndefined();
   });
@@ -160,6 +167,74 @@ describe('validateEnv', () => {
         TENANT_MIGRATION_SCHEMA: '1tenant',
       }),
     ).toThrow(/TENANT_MIGRATION_SCHEMA/);
+  });
+
+  it('parses auth rate limit settings and rejects invalid ones', () => {
+    expect(
+      validateEnv({
+        ...validConfig(),
+        AUTH_LOGIN_RATE_LIMIT: '5',
+        AUTH_REFRESH_RATE_LIMIT: '15',
+        AUTH_RATE_LIMIT_TTL_SECONDS: '120',
+      }),
+    ).toMatchObject({
+      AUTH_LOGIN_RATE_LIMIT: 5,
+      AUTH_REFRESH_RATE_LIMIT: 15,
+      AUTH_RATE_LIMIT_TTL_SECONDS: 120,
+    });
+    expect(() =>
+      validateEnv({ ...validConfig(), AUTH_LOGIN_RATE_LIMIT: '0' }),
+    ).toThrow(/AUTH_LOGIN_RATE_LIMIT/);
+    expect(() =>
+      validateEnv({ ...validConfig(), AUTH_REFRESH_RATE_LIMIT: 'many' }),
+    ).toThrow(/AUTH_REFRESH_RATE_LIMIT/);
+    expect(() =>
+      validateEnv({ ...validConfig(), AUTH_RATE_LIMIT_TTL_SECONDS: '-1' }),
+    ).toThrow(/AUTH_RATE_LIMIT_TTL_SECONDS/);
+  });
+
+  it('parses AUTO_REPROVISION_ON_BOOT and rejects invalid values', () => {
+    expect(
+      validateEnv({ ...validConfig(), AUTO_REPROVISION_ON_BOOT: 'false' })
+        .AUTO_REPROVISION_ON_BOOT,
+    ).toBe(false);
+    expect(() =>
+      validateEnv({ ...validConfig(), AUTO_REPROVISION_ON_BOOT: 'yes' }),
+    ).toThrow(/AUTO_REPROVISION_ON_BOOT/);
+  });
+
+  it('parses TENANT_POOL_MAX and rejects out-of-range values', () => {
+    expect(
+      validateEnv({ ...validConfig(), TENANT_POOL_MAX: '3' }).TENANT_POOL_MAX,
+    ).toBe(3);
+    expect(() =>
+      validateEnv({ ...validConfig(), TENANT_POOL_MAX: '0' }),
+    ).toThrow(/TENANT_POOL_MAX/);
+    expect(() =>
+      validateEnv({ ...validConfig(), TENANT_POOL_MAX: '21' }),
+    ).toThrow(/TENANT_POOL_MAX/);
+  });
+
+  it('parses refresh token cleanup settings and rejects invalid ones', () => {
+    expect(
+      validateEnv({
+        ...validConfig(),
+        REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS: '0',
+        REFRESH_TOKEN_RETENTION_DAYS: '7',
+      }),
+    ).toMatchObject({
+      REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS: 0,
+      REFRESH_TOKEN_RETENTION_DAYS: 7,
+    });
+    expect(() =>
+      validateEnv({
+        ...validConfig(),
+        REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS: '721',
+      }),
+    ).toThrow(/REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS/);
+    expect(() =>
+      validateEnv({ ...validConfig(), REFRESH_TOKEN_RETENTION_DAYS: '0' }),
+    ).toThrow(/REFRESH_TOKEN_RETENTION_DAYS/);
   });
 
   it('aggregates multiple errors', () => {

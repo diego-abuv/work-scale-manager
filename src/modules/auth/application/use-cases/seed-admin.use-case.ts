@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
-import { isTenantTableNotFoundError } from '../../../../shared/tenant/tenant-table-not-found.js';
+import { isTenantSchemaOutdatedError } from '../../../../shared/tenant/tenant-schema-outdated.js';
 import {
   TenantNotProvisionedError,
   UserEmailTakenError,
@@ -58,7 +58,7 @@ export class SeedAdminUseCase {
         },
       );
     } catch (error) {
-      if (isTenantTableNotFoundError(error)) {
+      if (isTenantSchemaOutdatedError(error)) {
         throw new TenantNotProvisionedError();
       }
 

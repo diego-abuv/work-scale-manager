@@ -5,6 +5,7 @@ import {
   InvalidCredentialsError,
   UserInvalidPasswordError,
 } from '../../domain/errors/auth.errors.js';
+import { passwordPolicyViolations } from '../../domain/password-policy.js';
 import type { IPasswordHasher } from '../../domain/password-hasher.port.js';
 import { PASSWORD_HASHER } from '../../domain/password-hasher.port.js';
 import type { IRefreshTokenRepository } from '../../domain/refresh-token.repository.port.js';
@@ -12,8 +13,6 @@ import { REFRESH_TOKEN_REPOSITORY } from '../../domain/refresh-token.repository.
 import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { USER_REPOSITORY } from '../../domain/user.repository.port.js';
 import type { ChangePasswordCommand } from '../commands/change-password.command.js';
-
-const MIN_PASSWORD_LENGTH = 8;
 
 @Injectable()
 export class ChangePasswordUseCase {
@@ -27,8 +26,10 @@ export class ChangePasswordUseCase {
   async execute(command: ChangePasswordCommand): Promise<void> {
     TenantSchema.fromCompanyId(command.companyId);
 
-    if (command.newPassword.length < MIN_PASSWORD_LENGTH) {
-      throw new UserInvalidPasswordError();
+    const violations = passwordPolicyViolations(command.newPassword);
+
+    if (violations.length > 0) {
+      throw new UserInvalidPasswordError(violations);
     }
 
     await TenantContext.run({ companyId: command.companyId }, async () => {

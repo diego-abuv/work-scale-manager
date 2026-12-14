@@ -43,7 +43,7 @@ describe('SeedAdminUseCase', () => {
     const result = await useCase.execute({
       companyId: COMPANY_ID,
       email: 'admin@acme.com',
-      password: 'secret123',
+      password: 'Secret123!',
     });
 
     expect(result.created).toBe(true);
@@ -51,7 +51,7 @@ describe('SeedAdminUseCase', () => {
     expect(createUserUseCase.execute).toHaveBeenCalledWith({
       companyId: COMPANY_ID,
       email: 'admin@acme.com',
-      password: 'secret123',
+      password: 'Secret123!',
       role: 'ADMIN',
     });
     expect(repo.findByEmail).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ describe('SeedAdminUseCase', () => {
     const result = await useCase.execute({
       companyId: COMPANY_ID,
       email: '  ADMIN@acme.com  ',
-      password: 'secret123',
+      password: 'Secret123!',
     });
 
     expect(result.created).toBe(false);
@@ -86,7 +86,7 @@ describe('SeedAdminUseCase', () => {
       useCase.execute({
         companyId: COMPANY_ID,
         email: 'admin@acme.com',
-        password: 'secret123',
+        password: 'Secret123!',
       }),
     ).rejects.toThrow('database down');
   });
@@ -103,7 +103,7 @@ describe('SeedAdminUseCase', () => {
       useCase.execute({
         companyId: COMPANY_ID,
         email: 'admin@acme.com',
-        password: 'secret123',
+        password: 'Secret123!',
       }),
     ).rejects.toThrow(
       'Empresa não encontrada ou tenant não provisionado — crie a empresa primeiro',

@@ -50,8 +50,8 @@ describe('ChangePasswordUseCase', () => {
     await useCase.execute({
       companyId: COMPANY_ID,
       userId: USER_ID,
-      currentPassword: 'secret123',
-      newPassword: 'new-secret123',
+      currentPassword: 'Secret123!',
+      newPassword: 'New-secret123!',
     });
 
     expect(user.passwordHash).toBe('new-hash');
@@ -67,7 +67,7 @@ describe('ChangePasswordUseCase', () => {
         companyId: COMPANY_ID,
         userId: USER_ID,
         currentPassword: 'wrong-password',
-        newPassword: 'new-secret123',
+        newPassword: 'New-secret123!',
       }),
     ).rejects.toThrow(InvalidCredentialsError);
     expect(repo.update).not.toHaveBeenCalled();
@@ -81,7 +81,7 @@ describe('ChangePasswordUseCase', () => {
       useCase.execute({
         companyId: COMPANY_ID,
         userId: USER_ID,
-        currentPassword: 'secret123',
+        currentPassword: 'Secret123!',
         newPassword: 'short',
       }),
     ).rejects.toThrow(UserInvalidPasswordError);

@@ -34,7 +34,7 @@ describe('CreateUserUseCase', () => {
     const result = await useCase.execute({
       companyId: COMPANY_ID,
       email: '  Ana@ACME.com  ',
-      password: 'secret123',
+      password: 'Secret123!',
       role: 'ADMIN',
       employeeId: null,
     });
@@ -43,7 +43,7 @@ describe('CreateUserUseCase', () => {
     expect(result.email).toBe('ana@acme.com');
     expect(result.role).toBe('ADMIN');
     expect(result.passwordHash).toBe('hashed');
-    expect(hasher.hash).toHaveBeenCalledWith('secret123');
+    expect(hasher.hash).toHaveBeenCalledWith('Secret123!');
     expect(repo.findByEmail).toHaveBeenCalledWith('ana@acme.com');
   });
 
@@ -65,7 +65,7 @@ describe('CreateUserUseCase', () => {
       useCase.execute({
         companyId: COMPANY_ID,
         email: 'ana@acme.com',
-        password: 'secret123',
+        password: 'Secret123!',
         role: 'HR',
         employeeId: null,
       }),
@@ -100,7 +100,7 @@ describe('CreateUserUseCase', () => {
       useCase.execute({
         companyId: 'not-a-uuid',
         email: 'ana@acme.com',
-        password: 'secret123',
+        password: 'Secret123!',
         role: 'HR',
         employeeId: null,
       }),
