@@ -5,6 +5,8 @@ import { PassportModule } from '@nestjs/passport';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from '../../infra/prisma/prisma.module.js';
 import { CompaniesModule } from '../companies/companies.module.js';
+import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../shared/guards/roles.guard.js';
 import { TenantInterceptor } from '../../shared/interceptors/tenant.interceptor.js';
 import { LogInterceptor } from '../../shared/logger/logger.interceptor.js';
 import { BlockUserUseCase } from './application/use-cases/block-user.use-case.js';
@@ -75,6 +77,8 @@ import { AuthController } from './presentation/auth.controller.js';
   ],
   controllers: [AuthController],
   providers: [
+    JwtAuthGuard,
+    RolesGuard,
     LogInterceptor,
     TenantInterceptor,
     JwtStrategy,
