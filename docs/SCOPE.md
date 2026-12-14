@@ -34,7 +34,7 @@ funcionamento da operação.
 
 **Público-alvo:** empresas / RH (B2B). Os usuários do sistema são ADMIN e HR,
 responsáveis por definir as escalas, e o funcionário comum, com acesso
-limitado às próprias informações (seção 3.9). O vínculo `User.employeeId` já
+limitado às próprias informações (seção 3.10). O vínculo `User.employeeId` já
 modela essa relação e deve ser mantido.
 
 **Relação com o MVP:** o projeto é um **MVP construído com arquitetura de
@@ -76,15 +76,19 @@ Na ordem combinada, cada etapa em sua própria branch.
 
 ### 3.1 `chore/code-quality`
 
-Qualidade de código, sem mudar comportamento, mais os follow-ups de robustez
-registrados abaixo:
+Qualidade de código, sem mudar comportamento:
 
 - `UserRole`/`USER_ROLES` saindo do domínio de auth para o `shared` (hoje `shared` importa de `modules/auth/domain`).
 - `@Injectable()` faltante no gerador de refresh token; guards registrados nos providers.
 - Tipagem do `expiresIn` do `JwtModule` sem `as never`.
 - Padronização de idioma de mensagens e descrições do Swagger.
 - Limpeza dos `.gitkeep` vazios e dos arquivos órfãos `tenant-table-not-found` que o conector de publicação não apaga. São 17 `.gitkeep` no repositório (auth 4, departments/employees/work-schedules 12, migrations 1); decidir na limpeza quais saem, mantendo os de módulos futuros até eles nascerem.
-- Corrigir o README: a Fase 2.1 não está mais "em andamento".
+### 3.2 Follow-ups de hardening
+
+Robustez e operação, registrados a partir da revisão da branch de hardening.
+Estes itens mudam comportamento ou operação, por isso ficam separados do
+chore acima, em branch própria de hardening:
+
 - Orçamento global de conexões: o teto teórico é de 100 clients no LRU × 5 conexões por pool = 500, contra o `max_connections` padrão de 100 do Postgres. Documentar no deploy e avaliar reduzir o LRU ou usar pool compartilhado.
 - Reprovisionamento no boot não bloqueante: hoje roda antes do `listen`, sequencial e sem timeout, então muitos tenants ou uma migration travada atrasam a subida. Avaliar rodar após o `listen` ou com timeout/paralelismo limitado, ordenando os hooks para reprovisionar antes da limpeza de refresh tokens.
 - Rate limit: o storage em memória é por instância e o limite é só por IP. Evoluir para storage distribuído e limite por conta quando houver deploy multi-réplica.
@@ -94,12 +98,12 @@ registrados abaixo:
 - Mensagem única para refresh token revogado e inválido, sem vazar que o token já foi válido.
 - Helper `configureTestApp` para os E2E não duplicarem a criação do `ValidationPipe` global.
 
-### 3.2 Departamentos e funcionários
+### 3.3 Departamentos e funcionários
 
 - CRUD de departamentos e funcionários por tenant.
 - Permissões: ADMIN e HR gerenciam; funcionário só vê o próprio registro.
 
-### 3.3 Turnos e padrões de escala
+### 3.4 Turnos e padrões de escala
 
 Nada fixo no código: cada empresa configura os próprios turnos, padrões e
 necessidades, porque empresas diferentes precisam de funcionários em
@@ -111,7 +115,7 @@ períodos diferentes.
   trabalhados e dias de folga. É esse cadastro que alimenta o combo de
   seleção no front.
 
-### 3.4 Atribuição e geração mensal
+### 3.5 Atribuição e geração mensal
 
 - Atribuição liga funcionário, padrão, turno, **horário próprio** (entrada e
   saída do funcionário; o turno é o agrupamento para cobertura, horários
@@ -126,7 +130,7 @@ períodos diferentes.
   funcionário no período, cada dia com o horário dele. A escala mensal é
   consequência do padrão, não digitação manual.
 
-### 3.5 Cobertura e relatório de buracos
+### 3.6 Cobertura e relatório de buracos
 
 - **Necessidade de cobertura**: mínimo de pessoas por departamento + turno +
   dia da semana (ex.: produção, manhã, seg–sex: 10; sábado: 6; domingo: 4).
@@ -137,7 +141,7 @@ períodos diferentes.
   confundir com relatórios de compliance legal, horas extras, adicional
   noturno e DSR, que seguem fora do escopo (seção 7).
 
-### 3.6 Front-end
+### 3.7 Front-end
 
 - Repositório separado, em **Next.js** (stack que o dono do projeto domina),
   consumindo a API pelo contrato do Swagger. Fora do escopo deste repositório
@@ -151,7 +155,7 @@ períodos diferentes.
 - Ao nascer, decidir a autenticação no navegador com calma (onde o token
   fica, como o refresh funciona), para não desperdiçar a segurança do back-end.
 
-### 3.7 Otimizador de escalas
+### 3.8 Otimizador de escalas
 
 - **Decisão: otimizador determinístico, não agente de IA.** Escala é problema
   de restrições duras — horas semanais máximas, folgas do padrão, intervalo
@@ -177,7 +181,7 @@ períodos diferentes.
   possível e aponta onde falta gente, para o RH decidir entre contratar,
   remanejar ou aceitar a cobertura menor.
 
-### 3.8 Cache de dados (avaliar)
+### 3.9 Cache de dados (avaliar)
 
 - Hoje só existe o cache LRU de clients Prisma por tenant (seção 6). Sem
   cache de dados (memória ou Redis), intencionalmente: consultas atuais são
@@ -185,7 +189,7 @@ períodos diferentes.
 - Na fase de escalas, avaliar cache para leituras pesadas e pouco mutáveis
   (ex.: grade mensal de uma empresa), sempre com medição antes de otimizar.
 
-### 3.9 Funções do funcionário e troca de escala
+### 3.10 Funções do funcionário e troca de escala
 
 Acesso limitado às próprias informações:
 
@@ -225,8 +229,8 @@ simultâneas, exatamente uma vence.
 | Documentação   | Swagger (`@nestjs/swagger`)                                      |
 | Arquitetura    | Clean Architecture (domain / application / infra / presentation) |
 | Testes         | Vitest (TDD)                                                     |
-| Frontend       | Repositório separado (Next.js), fase posterior — seção 3.6       |
-| Otimizador     | Determinístico (busca local), não agente de IA — seção 3.7       |
+| Frontend       | Repositório separado (Next.js), fase posterior — seção 3.7       |
+| Otimizador     | Determinístico (busca local), não agente de IA — seção 3.8       |
 
 ### 4.1 Multi-tenant: schema por UUID
 
@@ -694,7 +698,7 @@ guiar a evolução dele:
   data âncora, com histórico de vigência).
 - `Shift` passa a ser o dia gerado a partir da atribuição.
 - Solicitação de troca de escala do funcionário com status `PENDING` e
-  decisão única sob concorrência (seção 3.9), evoluindo o `ShiftSwap` atual.
+  decisão única sob concorrência (seção 3.10), evoluindo o `ShiftSwap` atual.
 
 ---
 
@@ -706,7 +710,7 @@ guiar a evolução dele:
 - **Não existe:** cache de dados (memória ou Redis). Toda requisição vai ao
   banco, inclusive a conferência do usuário a cada requisição autenticada —
   preço aceito para a revogação imediata funcionar.
-- Avaliar cache de dados na fase de escalas, com medição (seção 3.8).
+- Avaliar cache de dados na fase de escalas, com medição (seção 3.9).
 
 ---
 

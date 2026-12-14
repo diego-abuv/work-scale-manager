@@ -15,7 +15,7 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
     nginx/TLS, cobertura com `include` explícito, E2E com PostgreSQL real,
     módulo `companies` refatorado e provisionamento de tenant com ledger de
     migrations.
-- **Fase 2.1 (auth + runtime multi-tenant):** em andamento.
+- **Fase 2.1 (auth + runtime multi-tenant):** concluída.
   - Pronto: login resolvendo o tenant (`POST /auth/login` com `companyId` +
     e-mail + senha), JWT com `companyId` e `role`, `JwtAuthGuard` + `RolesGuard`,
     `TenantInterceptor` populando o `TenantContext`, `@CurrentTenant`/`@Roles`,
