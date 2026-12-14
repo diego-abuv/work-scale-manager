@@ -68,9 +68,10 @@ import { AuthController } from './presentation/auth.controller.js';
       useFactory: (configService: ConfigService) => ({
         secret: configService.getOrThrow<string>('JWT_SECRET'),
         signOptions: {
-          expiresIn: configService.getOrThrow<string>(
-            'JWT_EXPIRES_IN',
-          ) as never,
+          expiresIn:
+            durationToMilliseconds(
+              configService.getOrThrow<string>('JWT_EXPIRES_IN'),
+            ) / 1000,
         },
       }),
     }),
