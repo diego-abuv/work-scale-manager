@@ -66,6 +66,7 @@ precisar reescrever referências a branches.
 | Refresh token opaco (só hash SHA-256), rotação a cada uso, revogação no logout | ✅ Implementado |
 | Gestão de usuários: listar (ADMIN/HR), bloquear/desbloquear e deletar (ADMIN), trocar a própria senha, revogação imediata do access token de bloqueado/deletado | ✅ Implementado |
 | Hardening de auth: rate limit login/refresh, reprovisionamento automático de tenants `ACTIVE` no boot, pool por tenant limitado, rotação atômica de refresh com detecção de reuso, `ValidationPipe` global com whitelist, timing equalizado no login, 401 genérico para empresa inexistente/não `ACTIVE` e tenant desatualizado (P2021/P2022), política de senha forte, limpeza periódica de refresh tokens, Swagger com esquema `x-admin-key` | ✅ Implementado |
+| Qualidade de código: `UserRole`/`USER_ROLES` no `shared`, guards nos providers, `expiresIn` tipado sem cast, mensagens e Swagger em inglês, remoção local de `.gitkeep` do auth e dos órfãos `tenant-table-not-found` | ✅ Implementado |
 | Modelos `Department`, `Employee`, `WorkSchedule`, `Shift`, `ShiftSwap` no schema do tenant | 🟡 Só modelagem (rascunho da fundação, sem API) |
 
 ---
@@ -74,15 +75,17 @@ precisar reescrever referências a branches.
 
 Na ordem combinada, cada etapa em sua própria branch.
 
-### 3.1 `chore/code-quality`
+### 3.1 `chore/code-quality` — resíduo remoto
 
-Qualidade de código, sem mudar comportamento:
+Os itens de qualidade de código foram implementados (ver tabela
+"Implementado"). Resta apenas a remoção remota dos arquivos apagados
+localmente, porque o conector de publicação não publica deleções: os 4
+`.gitkeep` do módulo auth e os órfãos `tenant-table-not-found.ts` e seu
+spec continuam no repositório remoto até serem removidos pelo clone do dono
+do projeto ou por um merge que inclua as deleções. Os 12 `.gitkeep` dos
+módulos futuros (departments/employees/work-schedules) e o de migrations
+foram mantidos de propósito, até esses módulos nascerem.
 
-- `UserRole`/`USER_ROLES` saindo do domínio de auth para o `shared` (hoje `shared` importa de `modules/auth/domain`).
-- `@Injectable()` faltante no gerador de refresh token; guards registrados nos providers.
-- Tipagem do `expiresIn` do `JwtModule` sem `as never`.
-- Padronização de idioma de mensagens e descrições do Swagger.
-- Limpeza dos `.gitkeep` vazios e dos arquivos órfãos `tenant-table-not-found` que o conector de publicação não apaga. São 17 `.gitkeep` no repositório (auth 4, departments/employees/work-schedules 12, migrations 1); decidir na limpeza quais saem, mantendo os de módulos futuros até eles nascerem.
 ### 3.2 Follow-ups de hardening
 
 Robustez e operação, registrados a partir da revisão da branch de hardening.
