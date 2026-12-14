@@ -89,7 +89,7 @@ export class RefreshTokenRevokedError extends Error {
 export class TenantNotProvisionedError extends Error {
   constructor() {
     super(
-      'Empresa não encontrada ou tenant não provisionado — crie a empresa primeiro',
+      'Company not found or tenant not provisioned — create the company first',
     );
     this.name = 'TenantNotProvisionedError';
   }
