@@ -76,13 +76,23 @@ Na ordem combinada, cada etapa em sua própria branch.
 
 ### 3.1 `chore/code-quality`
 
-Qualidade de código, sem mudar comportamento:
+Qualidade de código, sem mudar comportamento, mais os follow-ups de robustez
+registrados abaixo:
 
 - `UserRole`/`USER_ROLES` saindo do domínio de auth para o `shared` (hoje `shared` importa de `modules/auth/domain`).
 - `@Injectable()` faltante no gerador de refresh token; guards registrados nos providers.
 - Tipagem do `expiresIn` do `JwtModule` sem `as never`.
 - Padronização de idioma de mensagens e descrições do Swagger.
-- Limpeza dos 4 `.gitkeep` vazios e dos arquivos órfãos `tenant-table-not-found` que o conector de publicação não apaga.
+- Limpeza dos `.gitkeep` vazios e dos arquivos órfãos `tenant-table-not-found` que o conector de publicação não apaga. São 17 `.gitkeep` no repositório (auth 4, departments/employees/work-schedules 12, migrations 1); decidir na limpeza quais saem, mantendo os de módulos futuros até eles nascerem.
+- Corrigir o README: a Fase 2.1 não está mais "em andamento".
+- Orçamento global de conexões: o teto teórico é de 100 clients no LRU × 5 conexões por pool = 500, contra o `max_connections` padrão de 100 do Postgres. Documentar no deploy e avaliar reduzir o LRU ou usar pool compartilhado.
+- Reprovisionamento no boot não bloqueante: hoje roda antes do `listen`, sequencial e sem timeout, então muitos tenants ou uma migration travada atrasam a subida. Avaliar rodar após o `listen` ou com timeout/paralelismo limitado, ordenando os hooks para reprovisionar antes da limpeza de refresh tokens.
+- Rate limit: o storage em memória é por instância e o limite é só por IP. Evoluir para storage distribuído e limite por conta quando houver deploy multi-réplica.
+- Fonte única da política de senha: hoje o DTO repete as regras para dar mensagem clara e o domínio é a autoridade. Extrair limites e regras de um módulo único e avaliar um validador customizado de DTO, lembrando que `@MaxLength` conta caracteres e o limite real é de 72 bytes UTF-8 no domínio.
+- E2E de senha fraca (`POST /auth/users` com senha fraca → 400) e de login com empresa `PENDING`/`FAILED` → 401 genérico.
+- `JwtStrategy`: `companyId` não-UUID em token assinado deve virar 401, não 500.
+- Mensagem única para refresh token revogado e inválido, sem vazar que o token já foi válido.
+- Helper `configureTestApp` para os E2E não duplicarem a criação do `ValidationPipe` global.
 
 ### 3.2 Departamentos e funcionários
 
