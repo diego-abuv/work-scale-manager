@@ -10,11 +10,15 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  UseGuards,
   UseInterceptors,
-  UsePipes,
-  ValidationPipe,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOperation,
+  ApiResponse,
+  ApiSecurity,
+  ApiTags,
+} from '@nestjs/swagger';
 import { CreateCompanyUseCase } from '../application/use-cases/create-company.use-case.js';
 import { DeleteCompanyUseCase } from '../application/use-cases/delete-company.use-case.js';
 import { GetCompanyByIdUseCase } from '../application/use-cases/get-company-by-id.use-case.js';
@@ -23,6 +27,7 @@ import { ListCompaniesUseCase } from '../application/use-cases/list-companies.us
 import { ProvisionCompanyUseCase } from '../application/use-cases/provision-company.use-case.js';
 import { UpdateCompanyUseCase } from '../application/use-cases/update-company.use-case.js';
 import { LogInterceptor } from '../../../shared/logger/logger.interceptor.js';
+import { AdminApiKeyGuard } from '../../../shared/guards/admin-api-key.guard.js';
 import { mapCompanyError } from './company-error.mapper.js';
 import { CompanyResponseDto } from './dtos/company.response.dto.js';
 import { CreateCompanyRequestDto } from './dtos/create-company.request.dto.js';
@@ -30,6 +35,8 @@ import { UpdateCompanyRequestDto } from './dtos/update-company.request.dto.js';
 import { toCompanyResponse } from './mappers/company-response.mapper.js';
 
 @ApiTags('Companies')
+@ApiSecurity('admin-api-key')
+@UseGuards(AdminApiKeyGuard)
 @UseInterceptors(LogInterceptor)
 @Controller('companies')
 export class CompaniesController {
@@ -47,7 +54,6 @@ export class CompaniesController {
   @ApiOperation({ summary: 'Criar empresa e provisionar tenant' })
   @ApiResponse({ status: 201, description: 'Empresa criada e provisionada' })
   @ApiResponse({ status: 503, description: 'Falha no provisionamento' })
-  @UsePipes(new ValidationPipe({ transform: true }))
   async create(
     @Body() dto: CreateCompanyRequestDto,
   ): Promise<CompanyResponseDto> {
@@ -114,7 +120,6 @@ export class CompaniesController {
   @ApiResponse({ status: 200, description: 'Atualizada' })
   @ApiResponse({ status: 400, description: 'Payload invalido' })
   @ApiResponse({ status: 404, description: 'Nao encontrada' })
-  @UsePipes(new ValidationPipe({ transform: true }))
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCompanyRequestDto,

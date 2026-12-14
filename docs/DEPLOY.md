@@ -67,6 +67,16 @@ DATABASE_URL=postgresql://workscale:<senha-forte>@postgres:5432/workscale
 PORT=3500
 TRUST_PROXY=true
 JWT_SECRET=<gere-com-openssl-rand-base64-32>
+JWT_EXPIRES_IN=1h
+JWT_REFRESH_EXPIRES_IN=7d
+ADMIN_API_KEY=troque-por-uma-chave-com-ao-menos-16-caracteres
+AUTH_LOGIN_RATE_LIMIT=10
+AUTH_REFRESH_RATE_LIMIT=30
+AUTH_RATE_LIMIT_TTL_SECONDS=60
+AUTO_REPROVISION_ON_BOOT=true
+TENANT_POOL_MAX=5
+REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS=24
+REFRESH_TOKEN_RETENTION_DAYS=30
 ```
 
 > **Importante:** `TRUST_PROXY=true` é obrigatório para o app ler `X-Forwarded-For/Proto` vindos do nginx e o logger registrar IPs reais.
@@ -534,7 +544,7 @@ até o certificado ser emitido.
 - **Health Check** no `docker-compose.yml` valida `/health` via proxy, não `/companies`.
 - **Nginx** responde `/health` via proxy para o app, não diretamente.
 - **Teste local (dev, HTTP):** `curl http://localhost/health` (200, JSON do app) e
-  `curl http://localhost/companies` (200).
+  `curl -H "x-admin-key: $ADMIN_API_KEY" http://localhost/companies` (200; sem o header, 403).
 - **Teste local (dev, HTTPS autoassinado):** `curl -k https://localhost/health`
   após seguir a seção 6.2.
 - **Teste em produção (TLS):** `curl https://<IP_OU_DOMINIO>/health`.
