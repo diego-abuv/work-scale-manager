@@ -111,7 +111,7 @@ describe('PrismaRefreshTokenRepository', () => {
       id: 'f03843c5-1913-429f-9c46-574ecf64737f',
       userId: current.userId,
       tokenHash: 'b'.repeat(64),
-      expiresAt: new Date('2026-12-17T19:00:00.000Z'),
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     });
     vi.mocked(refreshTokenClient.updateMany).mockResolvedValue({ count: 1 });
     vi.mocked(refreshTokenClient.create).mockResolvedValue(createRecord());
