@@ -40,15 +40,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
     if (
       !TenantSchema.isValidUuid(payload.sub) ||
-      typeof payload.companyId !== 'string' ||
+      !TenantSchema.isValidUuid(payload.companyId) ||
       typeof payload.email !== 'string' ||
       typeof payload.role !== 'string' ||
       !(USER_ROLES as readonly string[]).includes(payload.role)
     ) {
       throw new UnauthorizedException();
     }
-
-    TenantSchema.fromCompanyId(payload.companyId);
 
     const user = await TenantContext.run(
       { companyId: payload.companyId },
