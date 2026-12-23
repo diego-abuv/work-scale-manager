@@ -12,6 +12,7 @@ import {
   COMPANY_REPOSITORY,
   type ICompanyRepository,
 } from '../../companies/domain/company.repository.port.js';
+import { TenantReprovisionOnBootService } from '../../companies/application/tenant-reprovision-on-boot.service.js';
 import {
   REFRESH_TOKEN_REPOSITORY,
   type IRefreshTokenRepository,
@@ -26,6 +27,7 @@ export class RefreshTokenCleanupService
 {
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  private destroyed = false;
 
   constructor(
     @Inject(REFRESH_TOKEN_REPOSITORY)
@@ -34,6 +36,7 @@ export class RefreshTokenCleanupService
     private readonly companyRepo: ICompanyRepository,
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
+    private readonly reprovisionOnBoot: TenantReprovisionOnBootService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -49,6 +52,16 @@ export class RefreshTokenCleanupService
       return;
     }
 
+    void this.startAfterReprovision(intervalHours);
+  }
+
+  private async startAfterReprovision(intervalHours: number): Promise<void> {
+    await this.reprovisionOnBoot.whenComplete();
+
+    if (this.destroyed) {
+      return;
+    }
+
     void this.runOnce();
     this.timer = setInterval(() => {
       void this.runOnce();
@@ -57,6 +70,7 @@ export class RefreshTokenCleanupService
   }
 
   onModuleDestroy(): void {
+    this.destroyed = true;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;

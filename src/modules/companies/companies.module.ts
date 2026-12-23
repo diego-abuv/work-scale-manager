@@ -41,6 +41,6 @@ import { LogInterceptor } from '../../shared/logger/logger.interceptor.js';
       useExisting: PgTenantProvisioner,
     },
   ],
-  exports: [COMPANY_REPOSITORY],
+  exports: [COMPANY_REPOSITORY, TenantReprovisionOnBootService],
 })
 export class CompaniesModule {}
