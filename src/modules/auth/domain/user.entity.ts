@@ -3,10 +3,7 @@ import {
   UserInvalidPasswordHashError,
   UserInvalidRoleError,
 } from './errors/auth.errors.js';
-
-export const USER_ROLES = ['ADMIN', 'HR', 'EMPLOYEE'] as const;
-
-export type UserRole = (typeof USER_ROLES)[number];
+import { USER_ROLES, type UserRole } from '../../../shared/auth/user-role.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 254;

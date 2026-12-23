@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { User, USER_ROLES } from './user.entity.js';
+import { User } from './user.entity.js';
+import { USER_ROLES } from '../../../shared/auth/user-role.js';
 
 const ID = 'c03843c5-1913-429f-9c46-574ecf64737f';
 const CREATED_AT = new Date('2026-01-01T10:00:00.000Z');

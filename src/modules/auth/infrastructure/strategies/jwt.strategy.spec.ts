@@ -104,12 +104,13 @@ describe('JwtStrategy', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('rejects a payload with an invalid company id', async () => {
-    const { strategy } = createStrategy();
+  it('rejects a payload with a non-UUID company id as unauthorized', async () => {
+    const { strategy, repo } = createStrategy();
 
     await expect(
       strategy.validate({ ...PAYLOAD, companyId: 'not-a-uuid' }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(UnauthorizedException);
+    expect(repo.findById).not.toHaveBeenCalled();
   });
 
   it('rejects a payload missing the subject', async () => {

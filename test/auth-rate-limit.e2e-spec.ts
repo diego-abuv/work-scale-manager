@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Server } from 'http';
 import request from 'supertest';
-import { createGlobalValidationPipe } from '../src/shared/http/validation-pipe.js';
+import { configureTestApp } from './setup/configure-test-app.js';
 
 const COMPANY_ID = 'c03843c5-1913-429f-9c46-574ecf64737f';
 
@@ -23,9 +23,7 @@ describe('Auth rate limit (e2e)', () => {
       imports: [AppModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(createGlobalValidationPipe());
-    await app.init();
+    app = await configureTestApp(moduleFixture);
     httpServer = app.getHttpServer() as Server;
   });
 

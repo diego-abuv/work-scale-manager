@@ -75,9 +75,17 @@ AUTH_REFRESH_RATE_LIMIT=30
 AUTH_RATE_LIMIT_TTL_SECONDS=60
 AUTO_REPROVISION_ON_BOOT=true
 TENANT_POOL_MAX=5
+TENANT_CLIENT_CACHE_MAX=10
 REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS=24
 REFRESH_TOKEN_RETENTION_DAYS=30
 ```
+
+> **Orçamento de conexões:** o teto de conexões de tenants é
+> `TENANT_CLIENT_CACHE_MAX` × `TENANT_POOL_MAX` (padrão 10 × 5 = 50). Somando
+> o pool global, o provisionamento e conexões operacionais, o total precisa
+> ficar abaixo do `max_connections` do Postgres (padrão 100, do qual o
+> superusuário ainda reserva algumas). Só aumente esses valores junto com o
+> `max_connections` (ou com um pooler como PgBouncer), mantendo margem.
 
 > **Importante:** `TRUST_PROXY=true` é obrigatório para o app ler `X-Forwarded-For/Proto` vindos do nginx e o logger registrar IPs reais.
 

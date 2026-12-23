@@ -66,6 +66,8 @@ precisar reescrever referências a branches.
 | Refresh token opaco (só hash SHA-256), rotação a cada uso, revogação no logout | ✅ Implementado |
 | Gestão de usuários: listar (ADMIN/HR), bloquear/desbloquear e deletar (ADMIN), trocar a própria senha, revogação imediata do access token de bloqueado/deletado | ✅ Implementado |
 | Hardening de auth: rate limit login/refresh, reprovisionamento automático de tenants `ACTIVE` no boot, pool por tenant limitado, rotação atômica de refresh com detecção de reuso, `ValidationPipe` global com whitelist, timing equalizado no login, 401 genérico para empresa inexistente/não `ACTIVE` e tenant desatualizado (P2021/P2022), política de senha forte, limpeza periódica de refresh tokens, Swagger com esquema `x-admin-key` | ✅ Implementado |
+| Follow-ups de hardening: orçamento global de conexões com teto configurável de clients, reprovisionamento no boot em segundo plano sem bloquear a subida (antes da limpeza de refresh), política de senha com fonte única no domínio consumida pelos DTOs, `companyId` não-UUID em JWT responde 401, mensagem única para refresh inválido/revogado, E2E de senha fraca e de empresa `PENDING`/`FAILED`, helper `configureTestApp` nos E2E | ✅ Implementado |
+| Qualidade de código: `UserRole`/`USER_ROLES` no `shared`, guards nos providers, `expiresIn` tipado sem cast, mensagens e Swagger em inglês, remoção local de `.gitkeep` do auth e dos órfãos `tenant-table-not-found` | ✅ Implementado |
 | Modelos `Department`, `Employee`, `WorkSchedule`, `Shift`, `ShiftSwap` no schema do tenant | 🟡 Só modelagem (rascunho da fundação, sem API) |
 
 ---
@@ -74,29 +76,24 @@ precisar reescrever referências a branches.
 
 Na ordem combinada, cada etapa em sua própria branch.
 
-### 3.1 `chore/code-quality`
+### 3.1 `chore/code-quality` — resíduo remoto
 
-Qualidade de código, sem mudar comportamento:
+Os itens de qualidade de código foram implementados (ver tabela
+"Implementado"). Resta apenas a remoção remota dos arquivos apagados
+localmente, porque o conector de publicação não publica deleções: os 4
+`.gitkeep` do módulo auth e os órfãos `tenant-table-not-found.ts` e seu
+spec continuam no repositório remoto até serem removidos pelo clone do dono
+do projeto ou por um merge que inclua as deleções. Os 12 `.gitkeep` dos
+módulos futuros (departments/employees/work-schedules) e o de migrations
+foram mantidos de propósito, até esses módulos nascerem.
 
-- `UserRole`/`USER_ROLES` saindo do domínio de auth para o `shared` (hoje `shared` importa de `modules/auth/domain`).
-- `@Injectable()` faltante no gerador de refresh token; guards registrados nos providers.
-- Tipagem do `expiresIn` do `JwtModule` sem `as never`.
-- Padronização de idioma de mensagens e descrições do Swagger.
-- Limpeza dos `.gitkeep` vazios e dos arquivos órfãos `tenant-table-not-found` que o conector de publicação não apaga. São 17 `.gitkeep` no repositório (auth 4, departments/employees/work-schedules 12, migrations 1); decidir na limpeza quais saem, mantendo os de módulos futuros até eles nascerem.
-### 3.2 Follow-ups de hardening
+### 3.2 Follow-ups de hardening — resíduo futuro
 
-Robustez e operação, registrados a partir da revisão da branch de hardening.
-Estes itens mudam comportamento ou operação, por isso ficam separados do
-chore acima, em branch própria de hardening:
-
-- Orçamento global de conexões: o teto teórico é de 100 clients no LRU × 5 conexões por pool = 500, contra o `max_connections` padrão de 100 do Postgres. Documentar no deploy e avaliar reduzir o LRU ou usar pool compartilhado.
-- Reprovisionamento no boot não bloqueante: hoje roda antes do `listen`, sequencial e sem timeout, então muitos tenants ou uma migration travada atrasam a subida. Avaliar rodar após o `listen` ou com timeout/paralelismo limitado, ordenando os hooks para reprovisionar antes da limpeza de refresh tokens.
-- Rate limit: o storage em memória é por instância e o limite é só por IP. Evoluir para storage distribuído e limite por conta quando houver deploy multi-réplica.
-- Fonte única da política de senha: hoje o DTO repete as regras para dar mensagem clara e o domínio é a autoridade. Extrair limites e regras de um módulo único e avaliar um validador customizado de DTO, lembrando que `@MaxLength` conta caracteres e o limite real é de 72 bytes UTF-8 no domínio.
-- E2E de senha fraca (`POST /auth/users` com senha fraca → 400) e de login com empresa `PENDING`/`FAILED` → 401 genérico.
-- `JwtStrategy`: `companyId` não-UUID em token assinado deve virar 401, não 500.
-- Mensagem única para refresh token revogado e inválido, sem vazar que o token já foi válido.
-- Helper `configureTestApp` para os E2E não duplicarem a criação do `ValidationPipe` global.
+Os itens de robustez e operação registrados a partir da revisão da branch de
+hardening foram implementados (ver tabela "Implementado"). Resta apenas a
+evolução do rate limit para deploy multi-réplica: hoje o storage é em memória,
+por instância, e o limite é só por IP. Quando houver mais de uma réplica,
+evoluir para storage distribuído e limite por conta.
 
 ### 3.3 Departamentos e funcionários
 
@@ -269,7 +266,8 @@ new PrismaClient({ adapter });
   `TenantSchema`. Sem contexto ativo ele lança erro; UUID inválido é rejeitado
   antes de criar qualquer client.
 - Clients ficam em um **cache LRU** (chave = `tenant_<uuid_sem_hifens>`,
-  máximo de 100 clients — `MAX_TENANT_PRISMA_CLIENTS`); ao evictar, chama
+  máximo configurável por `TENANT_CLIENT_CACHE_MAX`, padrão 10 clients); ao
+  evictar, chama
   `$disconnect()` para liberar o pool. No shutdown do módulo
   (`onModuleDestroy`) o cache é limpo e os disconnects pendentes são
   aguardados.
@@ -480,7 +478,10 @@ validado; os use cases dessas rotas também executam dentro de
   trocar a própria senha e no seed do ADMIN: mínimo de 8 caracteres, máximo
   de 72 bytes (limite do bcrypt, medido em bytes UTF-8) e obrigatoriedade de
   letra minúscula, maiúscula, número e caractere especial; cada regra
-  violada é informada na resposta 400. A comparação usa o mesmo erro genérico para
+  violada é informada na resposta 400. A política tem fonte única no domínio
+  (`password-policy.ts`): os DTOs validam com um validador customizado que
+  consome as mesmas regras, inclusive o limite de 72 bytes UTF-8, sem
+  duplicar limites nem expressões na apresentação. A comparação usa o mesmo erro genérico para
   e-mail desconhecido e senha errada, para não revelar se o e-mail existe.
   E-mail desconhecido (e empresa inexistente ou não `ACTIVE`) ainda paga uma
   comparação bcrypt contra um hash dummy de mesmo custo, para o tempo de
@@ -639,9 +640,15 @@ existente. A senha é recebida por argumento CLI e nunca é logada.
   `AUTH_RATE_LIMIT_TTL_SECONDS` — rate limit por IP de login e refresh
   (padrões 10, 30 e 60s).
 - `AUTO_REPROVISION_ON_BOOT` — reprovisionar tenants `ACTIVE` na subida da
-  API (padrão `true`).
+  API (padrão `true`), em segundo plano, sem bloquear o `listen`; a limpeza
+  de refresh tokens só começa depois que o reprovisionamento termina.
 - `TENANT_POOL_MAX` — máximo de conexões por pool de tenant (padrão 5,
   faixa 1–20).
+- `TENANT_CLIENT_CACHE_MAX` — máximo de clients de tenant no cache LRU
+  (padrão 10, faixa 1–1000). Orçamento de conexões: o teto de tenants é
+  `TENANT_CLIENT_CACHE_MAX` × `TENANT_POOL_MAX` (padrão 50), que somado ao
+  pool global e a conexões operacionais precisa ficar abaixo do
+  `max_connections` do Postgres (padrão 100).
 - `REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS` /
   `REFRESH_TOKEN_RETENTION_DAYS` — limpeza periódica de refresh tokens
   antigos (padrões 24h e 30 dias; intervalo `0` desliga).
@@ -704,9 +711,10 @@ guiar a evolução dele:
 
 ## 6. Cache
 
-- **Existe:** cache LRU de clients Prisma por tenant (máx. 100, seção 4.1),
-  que evita abrir conexão nova a cada requisição; pool por tenant limitado
-  (`TENANT_POOL_MAX`, padrão 5).
+- **Existe:** cache LRU de clients Prisma por tenant (máx.
+  `TENANT_CLIENT_CACHE_MAX`, padrão 10, seção 4.1), que evita abrir conexão
+  nova a cada requisição; pool por tenant limitado (`TENANT_POOL_MAX`,
+  padrão 5), com orçamento global de conexões documentado no deploy.
 - **Não existe:** cache de dados (memória ou Redis). Toda requisição vai ao
   banco, inclusive a conferência do usuário a cada requisição autenticada —
   preço aceito para a revogação imediata funcionar.

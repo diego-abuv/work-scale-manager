@@ -10,7 +10,7 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
 - **Fase 2 (schema + fundação multi-tenant):** concluída.
   - Pronto: schemas Prisma global/tenant com modelos do MVP e migrations,
     `PrismaService` global, `TenantContext` com `AsyncLocalStorage`,
-    `TenantPrismaService` com cache LRU (máx. 100 clients, `$disconnect()` ao
+    `TenantPrismaService` com cache LRU (máx. 10 clients por padrão, `$disconnect()` ao
     evictar e no shutdown), validação de env, logger centralizado, deploy com
     nginx/TLS, cobertura com `include` explícito, E2E com PostgreSQL real,
     módulo `companies` refatorado e provisionamento de tenant com ledger de
@@ -155,10 +155,16 @@ tenant e responde `ACTIVE`. Em falha, a empresa fica `FAILED` e a resposta é
 `503`; o retry pode ser feito por `POST /companies/:id/provision`. O
 reprovisionamento também aplica migrations novas a tenants já `ACTIVE`
 (sem alterar o `provisionedAt` original). Na subida da API, os tenants
-`ACTIVE` são reprovisionados automaticamente (só migrations pendentes, com
-log por empresa; falha em uma empresa não derruba a API nem bloqueia as
-demais) — desligável com `AUTO_REPROVISION_ON_BOOT=false`. Cada tenant tem
-pool de conexões próprio limitado por `TENANT_POOL_MAX` (padrão 5). Refresh
+`ACTIVE` são reprovisionados automaticamente em segundo plano, sem bloquear
+a subida da API (só migrations pendentes, com log por empresa; falha em uma
+empresa não derruba a API nem bloqueia as demais, e a limpeza de refresh
+tokens aguarda o reprovisionamento terminar) — desligável com
+`AUTO_REPROVISION_ON_BOOT=false`. Cada tenant tem
+pool de conexões próprio limitado por `TENANT_POOL_MAX` (padrão 5), e o
+cache de clients de tenant é limitado por `TENANT_CLIENT_CACHE_MAX` (padrão
+10): o teto de conexões de tenants é o produto dos dois (padrão 50), que
+somado ao pool global precisa ficar abaixo do `max_connections` do Postgres
+(padrão 100). Refresh
 tokens expirados ou revogados há mais de `REFRESH_TOKEN_RETENTION_DAYS`
 (padrão 30) são apagados periodicamente
 (`REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS`, padrão 24; `0` desliga). Toda rota

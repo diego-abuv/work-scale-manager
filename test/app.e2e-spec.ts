@@ -2,8 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
-import { createGlobalValidationPipe } from '../src/shared/http/validation-pipe.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
+import { configureTestApp } from './setup/configure-test-app.js';
 import { dropTenantSchemas } from './setup/tenant-schemas.js';
 import { Server } from 'http';
 
@@ -19,9 +19,7 @@ describe('Companies (e2e)', () => {
       imports: [AppModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(createGlobalValidationPipe());
-    await app.init();
+    app = await configureTestApp(moduleFixture);
     httpServer = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
   });

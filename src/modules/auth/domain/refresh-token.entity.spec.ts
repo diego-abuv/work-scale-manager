@@ -6,9 +6,10 @@ import {
 } from './errors/auth.errors.js';
 import { RefreshToken } from './refresh-token.entity.js';
 
-const NOW = new Date('2026-12-09T19:00:00.000Z');
-const FUTURE = new Date('2026-12-16T19:00:00.000Z');
-const PAST = new Date('2026-12-02T19:00:00.000Z');
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = new Date();
+const FUTURE = new Date(NOW.getTime() + 7 * DAY_MS);
+const PAST = new Date(NOW.getTime() - 7 * DAY_MS);
 
 function createToken(
   overrides: Partial<{
@@ -36,7 +37,7 @@ describe('RefreshToken', () => {
       expiresAt: FUTURE,
     });
 
-    expect(token.isExpired(new Date('2026-12-09T19:00:00.000Z'))).toBe(false);
+    expect(token.isExpired(NOW)).toBe(false);
     expect(token.isRevoked()).toBe(false);
     expect(token.revokedAt).toBeNull();
   });
@@ -82,14 +83,14 @@ describe('RefreshToken', () => {
 
   it('revokes a token once', () => {
     const token = createToken();
-    const revokedAt = new Date('2026-12-10T10:00:00.000Z');
+    const revokedAt = new Date(NOW.getTime() + DAY_MS);
 
     token.revoke(revokedAt);
 
     expect(token.isRevoked()).toBe(true);
     expect(token.revokedAt).toEqual(revokedAt);
 
-    token.revoke(new Date('2026-12-11T10:00:00.000Z'));
+    token.revoke(new Date(NOW.getTime() + 2 * DAY_MS));
     expect(token.revokedAt).toEqual(revokedAt);
   });
 });

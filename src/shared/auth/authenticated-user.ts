@@ -1,4 +1,4 @@
-import type { UserRole } from '../../modules/auth/domain/user.entity.js';
+import type { UserRole } from './user-role.js';
 
 export interface AuthenticatedUser {
   userId: string;

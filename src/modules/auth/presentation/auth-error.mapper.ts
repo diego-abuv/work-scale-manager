@@ -13,7 +13,6 @@ import {
   RefreshTokenInvalidExpiresAtError,
   RefreshTokenInvalidTokenHashError,
   RefreshTokenInvalidUserIdError,
-  RefreshTokenRevokedError,
   UserEmailTakenError,
   UserEmployeeNotFoundError,
   UserNotFoundError,
@@ -27,10 +26,7 @@ export function mapAuthError(error: unknown): never {
   if (error instanceof InvalidCredentialsError) {
     throw new UnauthorizedException('Invalid email or password');
   }
-  if (
-    error instanceof InvalidRefreshTokenError ||
-    error instanceof RefreshTokenRevokedError
-  ) {
+  if (error instanceof InvalidRefreshTokenError) {
     throw new UnauthorizedException(error.message);
   }
   if (

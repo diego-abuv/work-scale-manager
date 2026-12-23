@@ -1,5 +1,6 @@
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_BYTES = 72;
+export const PASSWORD_POLICY_DESCRIPTION = `At least ${PASSWORD_MIN_LENGTH} characters and at most ${PASSWORD_MAX_BYTES} bytes, with lowercase, uppercase, number and special character`;
 
 export function passwordPolicyViolations(password: string): string[] {
   const violations: string[] = [];

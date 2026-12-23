@@ -11,7 +11,7 @@ import type { AuthenticatedUser } from '../../../../shared/auth/authenticated-us
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
 import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { isTenantSchemaOutdatedError } from '../../../../shared/tenant/tenant-schema-outdated.js';
-import { USER_ROLES } from '../../domain/user.entity.js';
+import { USER_ROLES } from '../../../../shared/auth/user-role.js';
 import type { IUserRepository } from '../../domain/user.repository.port.js';
 import { USER_REPOSITORY } from '../../domain/user.repository.port.js';
 
@@ -40,15 +40,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
     if (
       !TenantSchema.isValidUuid(payload.sub) ||
-      typeof payload.companyId !== 'string' ||
+      !TenantSchema.isValidUuid(payload.companyId) ||
       typeof payload.email !== 'string' ||
       typeof payload.role !== 'string' ||
       !(USER_ROLES as readonly string[]).includes(payload.role)
     ) {
       throw new UnauthorizedException();
     }
-
-    TenantSchema.fromCompanyId(payload.companyId);
 
     const user = await TenantContext.run(
       { companyId: payload.companyId },

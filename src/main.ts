@@ -16,7 +16,7 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('Work Scale Manager')
-    .setDescription('API de gestao de escalas e jornadas')
+    .setDescription('Work schedule and shift management API')
     .setVersion('1.0')
     .addBearerAuth()
     .addApiKey(

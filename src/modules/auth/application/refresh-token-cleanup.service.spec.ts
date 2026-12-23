@@ -7,6 +7,7 @@ import {
 } from '../../companies/domain/company.entity.js';
 import type { ICompanyRepository } from '../../companies/domain/company.repository.port.js';
 import type { IRefreshTokenRepository } from '../domain/refresh-token.repository.port.js';
+import type { TenantReprovisionOnBootService } from '../../companies/application/tenant-reprovision-on-boot.service.js';
 import { RefreshTokenCleanupService } from './refresh-token-cleanup.service.js';
 
 function company(id: string, status: CompanyStatus): Company {
@@ -46,13 +47,24 @@ function createMocks() {
     ),
   };
   const logger = { log: vi.fn(), error: vi.fn() };
+  const reprovisionOnBoot = {
+    whenComplete: vi.fn().mockResolvedValue(undefined),
+  };
   const service = new RefreshTokenCleanupService(
     refreshRepo,
     companyRepo,
     config as unknown as ConfigService,
     logger as unknown as LoggerService,
+    reprovisionOnBoot as unknown as TenantReprovisionOnBootService,
   );
-  return { refreshRepo, companyRepo, config, logger, service };
+  return {
+    refreshRepo,
+    companyRepo,
+    config,
+    logger,
+    reprovisionOnBoot,
+    service,
+  };
 }
 
 const ACTIVE_1 = 'c03843c5-1913-429f-9c46-574ecf64737f';
@@ -104,6 +116,29 @@ describe('RefreshTokenCleanupService', () => {
     service.onApplicationBootstrap();
 
     expect(companyRepo.findAll).not.toHaveBeenCalled();
+    service.onModuleDestroy();
+  });
+
+  it('waits for boot reprovisioning before the first cleanup', async () => {
+    const { companyRepo, reprovisionOnBoot, service } = createMocks();
+    vi.mocked(companyRepo.findAll).mockResolvedValue([]);
+    let resolveReprovision!: () => void;
+    reprovisionOnBoot.whenComplete.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveReprovision = resolve;
+      }),
+    );
+
+    service.onApplicationBootstrap();
+    await Promise.resolve();
+
+    expect(companyRepo.findAll).not.toHaveBeenCalled();
+
+    resolveReprovision();
+    await vi.waitFor(() => {
+      expect(companyRepo.findAll).toHaveBeenCalledTimes(1);
+    });
+
     service.onModuleDestroy();
   });
 
