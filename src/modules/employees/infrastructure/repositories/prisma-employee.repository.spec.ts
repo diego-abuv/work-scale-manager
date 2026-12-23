@@ -75,7 +75,7 @@ describe('PrismaEmployeeRepository', () => {
     });
   });
   it('translates prisma errors', () => {
-    const mk = (code: string, meta?: object) =>
+    const mk = (code: string, meta?: Record<string, unknown>) =>
       new Prisma.PrismaClientKnownRequestError('x', {
         code,
         clientVersion: '7',
