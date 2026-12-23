@@ -239,7 +239,7 @@ describe('Auth (e2e)', () => {
     const created = await request(httpServer)
       .post('/auth/users')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ email: 'bia@acme.com', password: 'Secret123!', role: 'EMPLOYEE' })
+      .send({ email: 'bia@acme.com', password: 'Secret123!', role: 'HR' })
       .expect(201);
 
     expect((created.body as { email: string }).email).toBe('bia@acme.com');
