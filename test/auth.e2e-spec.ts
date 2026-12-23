@@ -6,11 +6,11 @@ import { Client } from 'pg';
 import { Server } from 'http';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
-import { createGlobalValidationPipe } from '../src/shared/http/validation-pipe.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { SeedAdminUseCase } from '../src/modules/auth/application/use-cases/seed-admin.use-case.js';
 import { TenantPrismaService } from '../src/infra/prisma/tenant-prisma.service.js';
 import { TenantContext } from '../src/shared/tenant/tenant.context.js';
+import { configureTestApp } from './setup/configure-test-app.js';
 import { dropTenantSchemas } from './setup/tenant-schemas.js';
 
 const ADMIN_KEY = 'test-admin-key-1234';
@@ -82,9 +82,7 @@ describe('Auth (e2e)', () => {
       imports: [AppModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(createGlobalValidationPipe());
-    await app.init();
+    app = await configureTestApp(moduleFixture);
     httpServer = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
     tenantPrisma = app.get(TenantPrismaService);
