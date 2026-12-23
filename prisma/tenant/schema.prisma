@@ -70,6 +70,8 @@ model Employee {
   document       String      @unique
   hireDate       DateTime    @db.Date
   departmentId   String      @db.Uuid
+  isActive       Boolean     @default(true)
+  terminationDate DateTime?  @db.Date
   department     Department  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   user           User?
   shifts         Shift[]
