@@ -54,7 +54,8 @@ describe('TenantReprovisionOnBootService', () => {
     ]);
     vi.mocked(provisioner.provision).mockResolvedValue(undefined);
 
-    await service.onApplicationBootstrap();
+    service.onApplicationBootstrap();
+    await service.whenComplete();
 
     expect(provisioner.provision).toHaveBeenCalledTimes(1);
     expect(vi.mocked(provisioner.provision).mock.calls[0]?.[0].name).toBe(
@@ -72,7 +73,8 @@ describe('TenantReprovisionOnBootService', () => {
       .mockRejectedValueOnce(new Error('migration failed'))
       .mockResolvedValueOnce(undefined);
 
-    await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+    service.onApplicationBootstrap();
+    await expect(service.whenComplete()).resolves.toBeUndefined();
 
     expect(provisioner.provision).toHaveBeenCalledTimes(2);
     expect(logger.error).toHaveBeenCalledTimes(1);
@@ -82,17 +84,41 @@ describe('TenantReprovisionOnBootService', () => {
     const { repo, provisioner, logger, service } = createMocks();
     vi.mocked(repo.findAll).mockRejectedValue(new Error('db down'));
 
-    await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+    service.onApplicationBootstrap();
+    await expect(service.whenComplete()).resolves.toBeUndefined();
 
     expect(provisioner.provision).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not block bootstrap while provisioning is pending', async () => {
+    const { repo, provisioner, service } = createMocks();
+    vi.mocked(repo.findAll).mockResolvedValue([
+      company(ACTIVE_1, CompanyStatus.ACTIVE),
+    ]);
+    let resolveProvision!: () => void;
+    vi.mocked(provisioner.provision).mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveProvision = resolve;
+      }),
+    );
+
+    service.onApplicationBootstrap();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(provisioner.provision).toHaveBeenCalledTimes(1);
+
+    resolveProvision();
+    await service.whenComplete();
   });
 
   it('does nothing when disabled by env', async () => {
     const { repo, config, service } = createMocks();
     config.get.mockReturnValue(false);
 
-    await service.onApplicationBootstrap();
+    service.onApplicationBootstrap();
+    await service.whenComplete();
 
     expect(repo.findAll).not.toHaveBeenCalled();
   });

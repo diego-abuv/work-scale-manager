@@ -6,7 +6,7 @@ import { PrismaClient } from '../../generated/prisma-tenant/index.js';
 import { TenantContext } from '../../shared/tenant/tenant.context.js';
 import { TenantSchema } from '../../shared/tenant/tenant-schema.js';
 
-export const MAX_TENANT_PRISMA_CLIENTS = 100;
+export const DEFAULT_TENANT_CLIENT_CACHE_MAX = 10;
 export const DEFAULT_TENANT_POOL_MAX = 5;
 
 @Injectable()
@@ -16,7 +16,9 @@ export class TenantPrismaService implements OnModuleDestroy {
 
   constructor(private readonly configService: ConfigService) {
     this.cache = new LRUCache<string, PrismaClient>({
-      max: MAX_TENANT_PRISMA_CLIENTS,
+      max:
+        configService.get<number>('TENANT_CLIENT_CACHE_MAX') ??
+        DEFAULT_TENANT_CLIENT_CACHE_MAX,
       dispose: (client) => this.disconnect(client),
     });
   }

@@ -30,6 +30,7 @@ describe('validateEnv', () => {
       AUTH_RATE_LIMIT_TTL_SECONDS: 60,
       AUTO_REPROVISION_ON_BOOT: true,
       TENANT_POOL_MAX: 5,
+      TENANT_CLIENT_CACHE_MAX: 10,
       REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS: 24,
       REFRESH_TOKEN_RETENTION_DAYS: 30,
     });
@@ -213,6 +214,19 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({ ...validConfig(), TENANT_POOL_MAX: '21' }),
     ).toThrow(/TENANT_POOL_MAX/);
+  });
+
+  it('parses TENANT_CLIENT_CACHE_MAX and rejects out-of-range values', () => {
+    expect(
+      validateEnv({ ...validConfig(), TENANT_CLIENT_CACHE_MAX: '25' })
+        .TENANT_CLIENT_CACHE_MAX,
+    ).toBe(25);
+    expect(() =>
+      validateEnv({ ...validConfig(), TENANT_CLIENT_CACHE_MAX: '0' }),
+    ).toThrow(/TENANT_CLIENT_CACHE_MAX/);
+    expect(() =>
+      validateEnv({ ...validConfig(), TENANT_CLIENT_CACHE_MAX: '1001' }),
+    ).toThrow(/TENANT_CLIENT_CACHE_MAX/);
   });
 
   it('parses refresh token cleanup settings and rejects invalid ones', () => {

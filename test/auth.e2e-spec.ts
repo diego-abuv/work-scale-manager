@@ -6,11 +6,11 @@ import { Client } from 'pg';
 import { Server } from 'http';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
-import { createGlobalValidationPipe } from '../src/shared/http/validation-pipe.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { SeedAdminUseCase } from '../src/modules/auth/application/use-cases/seed-admin.use-case.js';
 import { TenantPrismaService } from '../src/infra/prisma/tenant-prisma.service.js';
 import { TenantContext } from '../src/shared/tenant/tenant.context.js';
+import { configureTestApp } from './setup/configure-test-app.js';
 import { dropTenantSchemas } from './setup/tenant-schemas.js';
 
 const ADMIN_KEY = 'test-admin-key-1234';
@@ -82,9 +82,7 @@ describe('Auth (e2e)', () => {
       imports: [AppModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(createGlobalValidationPipe());
-    await app.init();
+    app = await configureTestApp(moduleFixture);
     httpServer = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
     tenantPrisma = app.get(TenantPrismaService);
@@ -257,6 +255,63 @@ describe('Auth (e2e)', () => {
     );
     expect(token).toBeTruthy();
   });
+
+  it('rejects creating a user with a weak password with 400', async () => {
+    const companyId = await createCompany(httpServer, 'acme');
+    await seedUser(
+      tenantPrisma,
+      companyId,
+      'admin@acme.com',
+      'Secret123!',
+      'ADMIN',
+    );
+    const adminToken = await login(
+      httpServer,
+      companyId,
+      'admin@acme.com',
+      'Secret123!',
+    );
+
+    const response = await request(httpServer)
+      .post('/auth/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ email: 'bia@acme.com', password: 'weak', role: 'EMPLOYEE' })
+      .expect(400);
+
+    expect(JSON.stringify(response.body)).toContain(
+      'password must have at least 8 characters',
+    );
+    expect(JSON.stringify(response.body)).toContain(
+      'password must contain an uppercase letter',
+    );
+  });
+
+  it.each(['PENDING', 'FAILED'] as const)(
+    'rejects login for a %s company with a generic 401',
+    async (status) => {
+      const company = await prisma.company.create({
+        data: {
+          name: 'Not Active',
+          slug: `not-active-${status.toLowerCase()}`,
+          status,
+        },
+      });
+
+      const response = await request(httpServer)
+        .post('/auth/login')
+        .send({
+          companyId: company.id,
+          email: 'ana@acme.com',
+          password: 'Secret123!',
+        })
+        .expect(401);
+
+      expect(response.body).toMatchObject({
+        message: 'Invalid email or password',
+      });
+      expect(response.body).not.toHaveProperty('accessToken');
+    },
+  );
 
   it('lets ADMIN and HR list users, but not EMPLOYEE', async () => {
     const companyId = await createCompany(httpServer, 'acme');

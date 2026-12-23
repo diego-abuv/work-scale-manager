@@ -1,4 +1,9 @@
-import { Inject, Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from '../../../shared/logger/logger.service.js';
 import { TenantSchema } from '../../../shared/tenant/tenant-schema.js';
@@ -13,7 +18,13 @@ import {
 } from '../domain/tenant-provisioner.port.js';
 
 @Injectable()
-export class TenantReprovisionOnBootService implements OnApplicationBootstrap {
+export class TenantReprovisionOnBootService
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
+  private bootTask: Promise<void> | null = null;
+  private readonly bootCompletion: Promise<void>;
+  private resolveBootCompletion!: () => void;
+
   constructor(
     @Inject(COMPANY_REPOSITORY)
     private readonly repo: ICompanyRepository,
@@ -21,9 +32,27 @@ export class TenantReprovisionOnBootService implements OnApplicationBootstrap {
     private readonly provisioner: ITenantProvisioner,
     private readonly configService: ConfigService,
     private readonly logger: LoggerService,
-  ) {}
+  ) {
+    this.bootCompletion = new Promise<void>((resolve) => {
+      this.resolveBootCompletion = resolve;
+    });
+  }
 
-  async onApplicationBootstrap(): Promise<void> {
+  onApplicationBootstrap(): void {
+    this.bootTask = this.run().finally(() => {
+      this.resolveBootCompletion();
+    });
+  }
+
+  async whenComplete(): Promise<void> {
+    await this.bootCompletion;
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.bootTask;
+  }
+
+  private async run(): Promise<void> {
     if (this.configService.get<boolean>('AUTO_REPROVISION_ON_BOOT') === false) {
       this.logger.log(
         'Tenant auto-reprovision on boot is disabled',

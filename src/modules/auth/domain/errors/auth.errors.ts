@@ -79,13 +79,6 @@ export class InvalidRefreshTokenError extends Error {
   }
 }
 
-export class RefreshTokenRevokedError extends Error {
-  constructor() {
-    super('Refresh token was revoked');
-    this.name = 'RefreshTokenRevokedError';
-  }
-}
-
 export class TenantNotProvisionedError extends Error {
   constructor() {
     super(

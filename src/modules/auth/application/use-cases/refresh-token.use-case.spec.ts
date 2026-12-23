@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  InvalidRefreshTokenError,
-  RefreshTokenRevokedError,
-} from '../../domain/errors/auth.errors.js';
+import { InvalidRefreshTokenError } from '../../domain/errors/auth.errors.js';
 import type { IRefreshTokenGenerator } from '../../domain/refresh-token-generator.port.js';
 import { RefreshToken } from '../../domain/refresh-token.entity.js';
 import type { IRefreshTokenRepository } from '../../domain/refresh-token.repository.port.js';
@@ -161,7 +158,7 @@ describe('RefreshTokenUseCase', () => {
 
     await expect(
       useCase.execute({ companyId: COMPANY_ID, refreshToken: 'old' }),
-    ).rejects.toBeInstanceOf(RefreshTokenRevokedError);
+    ).rejects.toBeInstanceOf(InvalidRefreshTokenError);
 
     expect(issuer.sign).not.toHaveBeenCalled();
     expect(refreshRepo.revokeAllForUser).toHaveBeenCalledWith(USER_ID);
@@ -188,7 +185,7 @@ describe('RefreshTokenUseCase', () => {
 
     await expect(
       useCase.execute({ companyId: COMPANY_ID, refreshToken: 'old' }),
-    ).rejects.toBeInstanceOf(RefreshTokenRevokedError);
+    ).rejects.toBeInstanceOf(InvalidRefreshTokenError);
 
     expect(refreshRepo.revokeAllForUser).toHaveBeenCalledWith(USER_ID);
     expect(issuer.sign).not.toHaveBeenCalled();

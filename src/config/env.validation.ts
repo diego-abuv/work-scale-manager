@@ -270,6 +270,14 @@ export function validateEnv(
     1,
     20,
   );
+  const tenantClientCacheMax = parseBoundedInteger(
+    config.TENANT_CLIENT_CACHE_MAX,
+    errors,
+    'TENANT_CLIENT_CACHE_MAX',
+    10,
+    1,
+    1000,
+  );
   const autoReprovisionOnBoot = parseBooleanFlag(
     config.AUTO_REPROVISION_ON_BOOT,
     errors,
@@ -299,6 +307,7 @@ export function validateEnv(
     AUTH_RATE_LIMIT_TTL_SECONDS: authRateLimitTtlSeconds,
     AUTO_REPROVISION_ON_BOOT: autoReprovisionOnBoot,
     TENANT_POOL_MAX: tenantPoolMax,
+    TENANT_CLIENT_CACHE_MAX: tenantClientCacheMax,
     REFRESH_TOKEN_CLEANUP_INTERVAL_HOURS: refreshTokenCleanupIntervalHours,
     REFRESH_TOKEN_RETENTION_DAYS: refreshTokenRetentionDays,
     ...(tenantMigrationSchema === undefined
