@@ -8,7 +8,6 @@ import { InvalidTenantSchemaError } from '../../../shared/tenant/tenant.errors.j
 import {
   InvalidCredentialsError,
   InvalidRefreshTokenError,
-  RefreshTokenRevokedError,
   UserEmailTakenError,
   UserInvalidEmailError,
   UserInvalidPasswordError,
@@ -23,12 +22,9 @@ describe('auth error mapper', () => {
     );
   });
 
-  it('maps an invalid or revoked refresh token to 401', () => {
+  it('maps an invalid refresh token to 401 with a generic message', () => {
     expect(() => mapAuthError(new InvalidRefreshTokenError())).toThrow(
-      UnauthorizedException,
-    );
-    expect(() => mapAuthError(new RefreshTokenRevokedError())).toThrow(
-      UnauthorizedException,
+      new UnauthorizedException('Invalid or expired refresh token'),
     );
   });
 

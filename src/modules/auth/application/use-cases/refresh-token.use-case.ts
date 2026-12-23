@@ -4,10 +4,7 @@ import { TenantContext } from '../../../../shared/tenant/tenant.context.js';
 import { TenantSchema } from '../../../../shared/tenant/tenant-schema.js';
 import { isTenantSchemaOutdatedError } from '../../../../shared/tenant/tenant-schema-outdated.js';
 import { RefreshToken } from '../../domain/refresh-token.entity.js';
-import {
-  InvalidRefreshTokenError,
-  RefreshTokenRevokedError,
-} from '../../domain/errors/auth.errors.js';
+import { InvalidRefreshTokenError } from '../../domain/errors/auth.errors.js';
 import type { IRefreshTokenGenerator } from '../../domain/refresh-token-generator.port.js';
 import {
   REFRESH_TOKEN_GENERATOR,
@@ -54,7 +51,7 @@ export class RefreshTokenUseCase {
           }
           if (stored.isRevoked()) {
             await this.refreshRepo.revokeAllForUser(stored.userId);
-            throw new RefreshTokenRevokedError();
+            throw new InvalidRefreshTokenError();
           }
           if (stored.isExpired()) {
             throw new InvalidRefreshTokenError();
@@ -83,7 +80,7 @@ export class RefreshTokenUseCase {
 
           if (!rotated) {
             await this.refreshRepo.revokeAllForUser(user.id);
-            throw new RefreshTokenRevokedError();
+            throw new InvalidRefreshTokenError();
           }
 
           const payload: AuthTokenPayload = {
