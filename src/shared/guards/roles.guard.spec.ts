@@ -7,9 +7,10 @@ import { RolesGuard } from './roles.guard.js';
 
 function createContext(user?: AuthenticatedUser, roles?: string[]) {
   const reflector = new Reflector();
-  vi.spyOn(reflector, 'get').mockReturnValue(roles);
+  vi.spyOn(reflector, 'getAllAndOverride').mockReturnValue(roles);
   const context = {
     getHandler: vi.fn().mockReturnValue(() => undefined),
+    getClass: vi.fn().mockReturnValue(class {}),
     switchToHttp: () => ({
       getRequest: () => ({ user }),
     }),
@@ -22,6 +23,7 @@ const ADMIN_USER: AuthenticatedUser = {
   companyId: 'c03843c5-1913-429f-9c46-574ecf64737f',
   email: 'ana@acme.com',
   role: 'ADMIN',
+  employeeId: null,
 };
 
 describe('RolesGuard', () => {

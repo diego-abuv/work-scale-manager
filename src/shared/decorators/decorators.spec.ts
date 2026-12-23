@@ -16,6 +16,7 @@ const USER: AuthenticatedUser = {
   companyId: COMPANY_ID,
   email: 'ana@acme.com',
   role: 'ADMIN',
+  employeeId: null,
 };
 
 describe('shared decorators', () => {

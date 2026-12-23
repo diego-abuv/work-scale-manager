@@ -1,6 +1,7 @@
 import {
   UserInvalidEmailError,
   UserInvalidPasswordHashError,
+  UserEmployeeRequiredError,
   UserInvalidRoleError,
 } from './errors/auth.errors.js';
 import { USER_ROLES, type UserRole } from '../../../shared/auth/user-role.js';
@@ -79,6 +80,9 @@ export class User {
   }
 
   static create(props: CreateUserProps): User {
+    if (props.role === 'EMPLOYEE' && !props.employeeId) {
+      throw new UserEmployeeRequiredError();
+    }
     const now = new Date();
 
     return new User({

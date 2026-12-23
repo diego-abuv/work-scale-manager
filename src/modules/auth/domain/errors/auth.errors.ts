@@ -108,3 +108,10 @@ export class RefreshTokenInvalidExpiresAtError extends Error {
     this.name = 'RefreshTokenInvalidExpiresAtError';
   }
 }
+
+export class UserEmployeeRequiredError extends Error {
+  constructor() {
+    super('EMPLOYEE users must be linked to an employee record');
+    this.name = 'UserEmployeeRequiredError';
+  }
+}

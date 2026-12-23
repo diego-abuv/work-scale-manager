@@ -37,8 +37,20 @@ describe('User entity', () => {
 
   it('accepts every role of the tenant', () => {
     for (const role of USER_ROLES) {
-      expect(User.create({ ...validProps(), role }).role).toBe(role);
+      expect(
+        User.create({
+          ...validProps(),
+          role,
+          employeeId: role === 'EMPLOYEE' ? ID : null,
+        }).role,
+      ).toBe(role);
     }
+  });
+
+  it('requires an employee link for EMPLOYEE users', () => {
+    expect(() =>
+      User.create({ ...validProps(), role: 'EMPLOYEE', employeeId: null }),
+    ).toThrow(/employee/);
   });
 
   it('rejects an invalid email', () => {

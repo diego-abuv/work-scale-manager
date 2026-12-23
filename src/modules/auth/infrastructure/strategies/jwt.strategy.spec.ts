@@ -48,6 +48,7 @@ describe('JwtStrategy', () => {
       companyId: COMPANY_ID,
       email: 'ana@acme.com',
       role: 'ADMIN',
+      employeeId: null,
     });
     expect(repo.findById).toHaveBeenCalledWith(USER_ID);
   });

@@ -5,4 +5,5 @@ export interface AuthenticatedUser {
   companyId: string;
   email: string;
   role: UserRole;
+  employeeId: string | null;
 }

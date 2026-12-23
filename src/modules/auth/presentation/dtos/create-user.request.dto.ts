@@ -34,6 +34,7 @@ export class CreateUserRequestDto {
   @ApiProperty({
     example: 'd03843c5-1913-429f-9c46-574ecf64737f',
     required: false,
+    description: 'Required when role is EMPLOYEE',
   })
   @IsOptional()
   @IsUUID()

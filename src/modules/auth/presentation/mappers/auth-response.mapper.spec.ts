@@ -58,6 +58,7 @@ describe('auth response mapper', () => {
       companyId: 'c03843c5-1913-429f-9c46-574ecf64737f',
       email: 'ana@acme.com',
       role: 'ADMIN',
+      employeeId: null,
     };
 
     expect(toAuthMeResponse(user)).toEqual({
