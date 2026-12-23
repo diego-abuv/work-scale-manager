@@ -155,9 +155,11 @@ tenant e responde `ACTIVE`. Em falha, a empresa fica `FAILED` e a resposta é
 `503`; o retry pode ser feito por `POST /companies/:id/provision`. O
 reprovisionamento também aplica migrations novas a tenants já `ACTIVE`
 (sem alterar o `provisionedAt` original). Na subida da API, os tenants
-`ACTIVE` são reprovisionados automaticamente (só migrations pendentes, com
-log por empresa; falha em uma empresa não derruba a API nem bloqueia as
-demais) — desligável com `AUTO_REPROVISION_ON_BOOT=false`. Cada tenant tem
+`ACTIVE` são reprovisionados automaticamente em segundo plano, sem bloquear
+a subida da API (só migrations pendentes, com log por empresa; falha em uma
+empresa não derruba a API nem bloqueia as demais, e a limpeza de refresh
+tokens aguarda o reprovisionamento terminar) — desligável com
+`AUTO_REPROVISION_ON_BOOT=false`. Cada tenant tem
 pool de conexões próprio limitado por `TENANT_POOL_MAX` (padrão 5), e o
 cache de clients de tenant é limitado por `TENANT_CLIENT_CACHE_MAX` (padrão
 10): o teto de conexões de tenants é o produto dos dois (padrão 50), que

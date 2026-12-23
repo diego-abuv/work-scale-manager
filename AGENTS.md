@@ -117,9 +117,10 @@ Convenções:
   só como hash SHA-256, com rotação a cada uso (`POST /auth/refresh`) e
   revogação no logout (`POST /auth/logout`).
 - Hardening de auth: rate limit por IP em login/refresh (`@nestjs/throttler`),
-  reprovisionamento automático de tenants `ACTIVE` na subida
-  (`AUTO_REPROVISION_ON_BOOT`), pool por tenant limitado (`TENANT_POOL_MAX`,
-  padrão 5), rotação atômica de refresh com revogação de todas as sessões em
+  reprovisionamento automático de tenants `ACTIVE` na subida, em segundo
+  plano sem bloquear o `listen` (`AUTO_REPROVISION_ON_BOOT`), pool por tenant
+  limitado (`TENANT_POOL_MAX`, padrão 5) e cache de clients limitado
+  (`TENANT_CLIENT_CACHE_MAX`, padrão 10), rotação atômica de refresh com revogação de todas as sessões em
   caso de reuso, `ValidationPipe` global com `whitelist`, login com 401
   genérico (e comparação bcrypt dummy) para empresa inexistente/não `ACTIVE`
   ou e-mail desconhecido, e limpeza periódica de refresh tokens antigos.
