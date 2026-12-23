@@ -5,6 +5,7 @@ import { PrismaModule } from './infra/prisma/prisma.module.js';
 import { HealthModule } from './infra/health/health.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CompaniesModule } from './modules/companies/companies.module.js';
+import { DepartmentsModule } from './modules/departments/departments.module.js';
 import { LoggerModule } from './shared/logger/logger.module.js';
 
 @Module({
@@ -18,6 +19,7 @@ import { LoggerModule } from './shared/logger/logger.module.js';
     HealthModule,
     CompaniesModule,
     AuthModule,
+    DepartmentsModule,
   ],
 })
 export class AppModule {}
