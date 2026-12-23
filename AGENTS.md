@@ -106,7 +106,7 @@ Convenções:
 - O runner lê `prisma/tenant/migrations` em runtime; o Dockerfile copia esse
   diretório para a imagem de produção.
 - `TenantPrismaService` devolve um client por tenant
-  (`PrismaPg(..., { schema })`) com cache LRU (máx. 100 clients) e
+  (`PrismaPg(..., { schema })`) com cache LRU (máx. `TENANT_CLIENT_CACHE_MAX`, padrão 10 clients) e
   `$disconnect()` ao evictar e no shutdown do módulo.
 - Auth (Fase 2.1): `POST /auth/login` recebe `{ companyId, email, password }`
   e emite JWT com `companyId` e `role`; `JwtAuthGuard` + `RolesGuard`

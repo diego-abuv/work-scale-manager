@@ -36,7 +36,9 @@ import { InvalidTenantSchemaError } from '../../shared/tenant/tenant.errors.js';
 
 const config = {
   get: vi.fn((key: string): number | string =>
-    key === 'TENANT_POOL_MAX' ? 5 : 'postgresql://localhost/workscale',
+    key === 'TENANT_POOL_MAX' || key === 'TENANT_CLIENT_CACHE_MAX'
+      ? 5
+      : 'postgresql://localhost/workscale',
   ),
 };
 
@@ -50,7 +52,9 @@ describe('TenantPrismaService', () => {
     mocks.adapters.length = 0;
     mocks.clients.length = 0;
     config.get.mockImplementation((key: string): number | string =>
-      key === 'TENANT_POOL_MAX' ? 5 : 'postgresql://localhost/workscale',
+      key === 'TENANT_POOL_MAX' || key === 'TENANT_CLIENT_CACHE_MAX'
+        ? 5
+        : 'postgresql://localhost/workscale',
     );
   });
 
@@ -101,7 +105,11 @@ describe('TenantPrismaService', () => {
 
   it('uses the configured pool size for each tenant', () => {
     config.get.mockImplementation((key: string): number | string =>
-      key === 'TENANT_POOL_MAX' ? 2 : 'postgresql://localhost/workscale',
+      key === 'TENANT_POOL_MAX'
+        ? 2
+        : key === 'TENANT_CLIENT_CACHE_MAX'
+          ? 5
+          : 'postgresql://localhost/workscale',
     );
     const service = new TenantPrismaService(config as unknown as ConfigService);
 
@@ -116,17 +124,16 @@ describe('TenantPrismaService', () => {
   it('disconnects the least recently used client when the cache is full', async () => {
     const service = new TenantPrismaService(config as unknown as ConfigService);
 
-    for (let index = 1; index <= 100; index += 1) {
+    for (let index = 1; index <= 5; index += 1) {
       TenantContext.run({ companyId: companyId(index) }, () => service.client);
     }
 
-    // Touch tenant 1 so tenant 2 becomes the least recently used entry.
     TenantContext.run({ companyId: companyId(1) }, () => service.client);
-    TenantContext.run({ companyId: companyId(101) }, () => service.client);
+    TenantContext.run({ companyId: companyId(6) }, () => service.client);
 
     await Promise.resolve();
 
-    expect(mocks.clients).toHaveLength(101);
+    expect(mocks.clients).toHaveLength(6);
     expect(mocks.clients[0]?.$disconnect).not.toHaveBeenCalled();
     expect(mocks.clients[1]?.$disconnect).toHaveBeenCalledTimes(1);
   });
