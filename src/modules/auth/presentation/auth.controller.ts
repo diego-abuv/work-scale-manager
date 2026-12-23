@@ -76,10 +76,10 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @SkipThrottle({ refresh: true })
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Login no tenant da empresa' })
-  @ApiResponse({ status: 200, description: 'Token JWT emitido' })
-  @ApiResponse({ status: 401, description: 'Credenciais invalidas' })
-  @ApiResponse({ status: 429, description: 'Muitas tentativas' })
+  @ApiOperation({ summary: 'Log in to the company tenant' })
+  @ApiResponse({ status: 200, description: 'JWT token issued' })
+  @ApiResponse({ status: 401, description: 'Invalid credentials' })
+  @ApiResponse({ status: 429, description: 'Too many attempts' })
   async login(@Body() dto: LoginRequestDto): Promise<LoginResponseDto> {
     try {
       const result = await this.loginUseCase.execute({
@@ -102,10 +102,10 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @SkipThrottle({ login: true })
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Renovar o token com o refresh token' })
-  @ApiResponse({ status: 200, description: 'Novos tokens emitidos' })
-  @ApiResponse({ status: 401, description: 'Refresh token invalido' })
-  @ApiResponse({ status: 429, description: 'Muitas tentativas' })
+  @ApiOperation({ summary: 'Renew tokens with the refresh token' })
+  @ApiResponse({ status: 200, description: 'New tokens issued' })
+  @ApiResponse({ status: 401, description: 'Invalid refresh token' })
+  @ApiResponse({ status: 429, description: 'Too many attempts' })
   async refresh(@Body() dto: RefreshRequestDto): Promise<LoginResponseDto> {
     try {
       const result = await this.refreshTokenUseCase.execute({
@@ -128,9 +128,9 @@ export class AuthController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(TenantInterceptor)
-  @ApiOperation({ summary: 'Revogar o refresh token' })
-  @ApiResponse({ status: 204, description: 'Refresh token revogado' })
-  @ApiResponse({ status: 401, description: 'Nao autenticado' })
+  @ApiOperation({ summary: 'Revoke the refresh token' })
+  @ApiResponse({ status: 204, description: 'Refresh token revoked' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   async logout(
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Body() dto: LogoutRequestDto,
@@ -155,11 +155,14 @@ export class AuthController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @UseInterceptors(TenantInterceptor)
   @Roles('ADMIN')
-  @ApiOperation({ summary: 'Criar usuario no tenant (ADMIN)' })
-  @ApiResponse({ status: 201, description: 'Usuario criado' })
-  @ApiResponse({ status: 401, description: 'Nao autenticado' })
-  @ApiResponse({ status: 403, description: 'Sem permissao' })
-  @ApiResponse({ status: 409, description: 'Email ja em uso no tenant' })
+  @ApiOperation({ summary: 'Create a user in the tenant (ADMIN)' })
+  @ApiResponse({ status: 201, description: 'User created' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
+  @ApiResponse({ status: 403, description: 'Insufficient permission' })
+  @ApiResponse({
+    status: 409,
+    description: 'Email already in use in the tenant',
+  })
   async createUser(
     @CurrentTenant() companyId: string | undefined,
     @Body() dto: CreateUserRequestDto,
@@ -188,10 +191,10 @@ export class AuthController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @UseInterceptors(TenantInterceptor)
   @Roles('ADMIN', 'HR')
-  @ApiOperation({ summary: 'Listar usuarios do tenant (ADMIN/HR)' })
-  @ApiResponse({ status: 200, description: 'Usuarios do tenant' })
-  @ApiResponse({ status: 401, description: 'Nao autenticado' })
-  @ApiResponse({ status: 403, description: 'Sem permissao' })
+  @ApiOperation({ summary: 'List users in the tenant (ADMIN/HR)' })
+  @ApiResponse({ status: 200, description: 'Tenant users' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
+  @ApiResponse({ status: 403, description: 'Insufficient permission' })
   async listUsers(
     @CurrentTenant() companyId: string | undefined,
   ): Promise<UserResponseDto[]> {
@@ -213,12 +216,12 @@ export class AuthController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @UseInterceptors(TenantInterceptor)
   @Roles('ADMIN')
-  @ApiOperation({ summary: 'Bloquear usuario do tenant (ADMIN)' })
-  @ApiResponse({ status: 200, description: 'Usuario bloqueado' })
-  @ApiResponse({ status: 400, description: 'Nao pode bloquear a si mesmo' })
-  @ApiResponse({ status: 401, description: 'Nao autenticado' })
-  @ApiResponse({ status: 403, description: 'Sem permissao' })
-  @ApiResponse({ status: 404, description: 'Usuario nao encontrado' })
+  @ApiOperation({ summary: 'Block a user in the tenant (ADMIN)' })
+  @ApiResponse({ status: 200, description: 'User blocked' })
+  @ApiResponse({ status: 400, description: 'Cannot block yourself' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
+  @ApiResponse({ status: 403, description: 'Insufficient permission' })
+  @ApiResponse({ status: 404, description: 'User not found' })
   async blockUser(
     @CurrentUser() actor: AuthenticatedUser | undefined,
     @Param('id', ParseUUIDPipe) id: string,
@@ -245,11 +248,11 @@ export class AuthController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @UseInterceptors(TenantInterceptor)
   @Roles('ADMIN')
-  @ApiOperation({ summary: 'Desbloquear usuario do tenant (ADMIN)' })
-  @ApiResponse({ status: 200, description: 'Usuario desbloqueado' })
-  @ApiResponse({ status: 401, description: 'Nao autenticado' })
-  @ApiResponse({ status: 403, description: 'Sem permissao' })
-  @ApiResponse({ status: 404, description: 'Usuario nao encontrado' })
+  @ApiOperation({ summary: 'Unblock a user in the tenant (ADMIN)' })
+  @ApiResponse({ status: 200, description: 'User unblocked' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
+  @ApiResponse({ status: 403, description: 'Insufficient permission' })
+  @ApiResponse({ status: 404, description: 'User not found' })
   async unblockUser(
     @CurrentUser() actor: AuthenticatedUser | undefined,
     @Param('id', ParseUUIDPipe) id: string,
@@ -277,12 +280,12 @@ export class AuthController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @UseInterceptors(TenantInterceptor)
   @Roles('ADMIN')
-  @ApiOperation({ summary: 'Remover usuario do tenant (ADMIN)' })
-  @ApiResponse({ status: 204, description: 'Usuario removido' })
-  @ApiResponse({ status: 400, description: 'Nao pode remover a si mesmo' })
-  @ApiResponse({ status: 401, description: 'Nao autenticado' })
-  @ApiResponse({ status: 403, description: 'Sem permissao' })
-  @ApiResponse({ status: 404, description: 'Usuario nao encontrado' })
+  @ApiOperation({ summary: 'Delete a user in the tenant (ADMIN)' })
+  @ApiResponse({ status: 204, description: 'User deleted' })
+  @ApiResponse({ status: 400, description: 'Cannot delete yourself' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
+  @ApiResponse({ status: 403, description: 'Insufficient permission' })
+  @ApiResponse({ status: 404, description: 'User not found' })
   async deleteUser(
     @CurrentUser() actor: AuthenticatedUser | undefined,
     @Param('id', ParseUUIDPipe) id: string,
@@ -307,10 +310,10 @@ export class AuthController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(TenantInterceptor)
-  @ApiOperation({ summary: 'Trocar a propria senha' })
-  @ApiResponse({ status: 204, description: 'Senha alterada' })
-  @ApiResponse({ status: 400, description: 'Nova senha invalida' })
-  @ApiResponse({ status: 401, description: 'Senha atual invalida' })
+  @ApiOperation({ summary: 'Change your own password' })
+  @ApiResponse({ status: 204, description: 'Password changed' })
+  @ApiResponse({ status: 400, description: 'Invalid new password' })
+  @ApiResponse({ status: 401, description: 'Invalid current password' })
   async changePassword(
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Body() dto: ChangePasswordRequestDto,
@@ -335,9 +338,9 @@ export class AuthController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(TenantInterceptor)
-  @ApiOperation({ summary: 'Usuario autenticado e tenant atual' })
-  @ApiResponse({ status: 200, description: 'Usuario autenticado' })
-  @ApiResponse({ status: 401, description: 'Nao autenticado' })
+  @ApiOperation({ summary: 'Authenticated user and current tenant' })
+  @ApiResponse({ status: 200, description: 'Authenticated user' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   me(@CurrentUser() user: AuthenticatedUser | undefined): AuthMeResponseDto {
     if (!user) {
       throw new UnauthorizedException();

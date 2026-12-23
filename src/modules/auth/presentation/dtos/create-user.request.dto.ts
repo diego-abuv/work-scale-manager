@@ -10,7 +10,10 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { USER_ROLES, type UserRole } from '../../domain/user.entity.js';
+import {
+  USER_ROLES,
+  type UserRole,
+} from '../../../../shared/auth/user-role.js';
 
 function normalizeEmail({ value }: TransformFnParams): unknown {
   const raw = value as unknown;

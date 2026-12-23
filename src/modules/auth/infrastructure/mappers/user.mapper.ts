@@ -1,5 +1,6 @@
 import type { User as PrismaUser } from '../../../../generated/prisma-tenant/index.js';
-import { User, type UserRole } from '../../domain/user.entity.js';
+import { User } from '../../domain/user.entity.js';
+import type { UserRole } from '../../../../shared/auth/user-role.js';
 
 export function toDomain(record: PrismaUser): User {
   return User.reconstitute({

@@ -51,9 +51,9 @@ export class CompaniesController {
   ) {}
 
   @Post()
-  @ApiOperation({ summary: 'Criar empresa e provisionar tenant' })
-  @ApiResponse({ status: 201, description: 'Empresa criada e provisionada' })
-  @ApiResponse({ status: 503, description: 'Falha no provisionamento' })
+  @ApiOperation({ summary: 'Create a company and provision its tenant' })
+  @ApiResponse({ status: 201, description: 'Company created and provisioned' })
+  @ApiResponse({ status: 503, description: 'Provisioning failed' })
   async create(
     @Body() dto: CreateCompanyRequestDto,
   ): Promise<CompanyResponseDto> {
@@ -71,10 +71,10 @@ export class CompaniesController {
 
   @Post(':id/provision')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reprovisionar tenant de uma empresa' })
-  @ApiResponse({ status: 200, description: 'Empresa provisionada' })
-  @ApiResponse({ status: 404, description: 'Nao encontrada' })
-  @ApiResponse({ status: 503, description: 'Falha no provisionamento' })
+  @ApiOperation({ summary: 'Reprovision a company tenant' })
+  @ApiResponse({ status: 200, description: 'Company provisioned' })
+  @ApiResponse({ status: 404, description: 'Not found' })
+  @ApiResponse({ status: 503, description: 'Provisioning failed' })
   async provision(
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CompanyResponseDto> {
@@ -87,16 +87,16 @@ export class CompaniesController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Listar empresas' })
-  @ApiResponse({ status: 200, description: 'Lista' })
+  @ApiOperation({ summary: 'List companies' })
+  @ApiResponse({ status: 200, description: 'Company list' })
   async findAll(): Promise<CompanyResponseDto[]> {
     const companies = await this.listCompanies.execute();
     return companies.map(toCompanyResponse);
   }
 
   @Get('slug/:slug')
-  @ApiOperation({ summary: 'Buscar empresa por slug' })
-  @ApiResponse({ status: 200, description: 'Empresa' })
+  @ApiOperation({ summary: 'Get a company by slug' })
+  @ApiResponse({ status: 200, description: 'Company' })
   async findBySlug(@Param('slug') slug: string): Promise<CompanyResponseDto> {
     const company = await this.getCompanyBySlug.execute(slug);
     if (!company) throw new NotFoundException();
@@ -104,9 +104,9 @@ export class CompaniesController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Buscar empresa por id' })
-  @ApiResponse({ status: 200, description: 'Empresa' })
-  @ApiResponse({ status: 404, description: 'Nao encontrada' })
+  @ApiOperation({ summary: 'Get a company by id' })
+  @ApiResponse({ status: 200, description: 'Company' })
+  @ApiResponse({ status: 404, description: 'Not found' })
   async findById(
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CompanyResponseDto> {
@@ -116,10 +116,10 @@ export class CompaniesController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Atualizar empresa' })
-  @ApiResponse({ status: 200, description: 'Atualizada' })
-  @ApiResponse({ status: 400, description: 'Payload invalido' })
-  @ApiResponse({ status: 404, description: 'Nao encontrada' })
+  @ApiOperation({ summary: 'Update a company' })
+  @ApiResponse({ status: 200, description: 'Updated' })
+  @ApiResponse({ status: 400, description: 'Invalid payload' })
+  @ApiResponse({ status: 404, description: 'Not found' })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCompanyRequestDto,
@@ -137,10 +137,10 @@ export class CompaniesController {
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Excluir empresa' })
-  @ApiResponse({ status: 200, description: 'Excluida' })
-  @ApiResponse({ status: 400, description: 'Id invalido' })
-  @ApiResponse({ status: 404, description: 'Nao encontrada' })
+  @ApiOperation({ summary: 'Delete a company' })
+  @ApiResponse({ status: 200, description: 'Deleted' })
+  @ApiResponse({ status: 400, description: 'Invalid id' })
+  @ApiResponse({ status: 404, description: 'Not found' })
   async delete(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     try {
       await this.deleteCompany.execute(id);

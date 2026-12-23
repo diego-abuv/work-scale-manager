@@ -1,4 +1,4 @@
-import type { UserRole } from './user.entity.js';
+import type { UserRole } from '../../../shared/auth/user-role.js';
 
 export interface AuthTokenPayload {
   userId: string;
