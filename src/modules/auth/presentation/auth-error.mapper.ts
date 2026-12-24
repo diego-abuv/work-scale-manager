@@ -15,6 +15,7 @@ import {
   RefreshTokenInvalidUserIdError,
   UserEmailTakenError,
   UserEmployeeNotFoundError,
+  UserEmployeeRequiredError,
   UserNotFoundError,
   UserInvalidEmailError,
   UserInvalidPasswordError,
@@ -38,7 +39,10 @@ export function mapAuthError(error: unknown): never {
   if (error instanceof UserNotFoundError) {
     throw new NotFoundException(error.message);
   }
-  if (error instanceof UserEmployeeNotFoundError) {
+  if (
+    error instanceof UserEmployeeNotFoundError ||
+    error instanceof UserEmployeeRequiredError
+  ) {
     throw new BadRequestException(error.message);
   }
   if (error instanceof UserEmailTakenError) {

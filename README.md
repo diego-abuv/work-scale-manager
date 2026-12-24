@@ -24,7 +24,8 @@ legal da PEC 221/19 (fim da escala 6x1 e jornada de 44h para 40h).
     proteção das rotas globais de empresas por chave de admin (`ADMIN_API_KEY`),
     seed do primeiro ADMIN (`npm run seed:admin`) e refresh token com rotação
     (`POST /auth/refresh`, `POST /auth/logout`).
-  - Pendente: módulos de departamentos/funcionários/escalas.
+  - Pronto também: departamentos e funcionários (CRUD por tenant, CPF validado, `GET /employees/me`).
+  - Pendente: módulos de escalas.
 
 O escopo completo e o contexto legal estão em [`docs/SCOPE.md`](docs/SCOPE.md).
 
@@ -104,6 +105,13 @@ em [`docs/DEPLOY.md`](docs/DEPLOY.md).
 | `PATCH`  | `/auth/users/:id/unblock`  | Desbloqueia usuário do tenant (ADMIN)         |
 | `DELETE` | `/auth/users/:id`          | Remove usuário do tenant (ADMIN)              |
 | `PATCH`  | `/auth/me/password`        | Troca a própria senha (JWT)                   |
+| `POST`/`GET` | `/departments`         | Criar/listar departamentos (ADMIN/HR, paginado) |
+| `GET`/`PATCH` | `/departments/:id`    | Ver/renomear departamento (ADMIN/HR)          |
+| `PATCH`  | `/departments/:id/deactivate` · `/reactivate` | Desativar/reativar departamento |
+| `POST`/`GET` | `/employees`           | Criar/listar funcionários (ADMIN/HR, paginado) |
+| `GET`    | `/employees/me`            | Próprio registro de funcionário (JWT)         |
+| `GET`/`PATCH` | `/employees/:id`      | Ver/atualizar funcionário (ADMIN/HR)          |
+| `PATCH`  | `/employees/:id/deactivate` · `/reactivate` | Desativar/reativar funcionário |
 | `GET`    | `/companies`               | Lista empresas (chave de admin)               |
 | `POST`   | `/companies`               | Cria empresa e provisiona o tenant            |
 | `GET`    | `/companies/:id`           | Busca empresa por ID                          |

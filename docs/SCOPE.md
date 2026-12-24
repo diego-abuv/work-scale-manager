@@ -68,7 +68,8 @@ precisar reescrever referências a branches.
 | Hardening de auth: rate limit login/refresh, reprovisionamento automático de tenants `ACTIVE` no boot, pool por tenant limitado, rotação atômica de refresh com detecção de reuso, `ValidationPipe` global com whitelist, timing equalizado no login, 401 genérico para empresa inexistente/não `ACTIVE` e tenant desatualizado (P2021/P2022), política de senha forte, limpeza periódica de refresh tokens, Swagger com esquema `x-admin-key` | ✅ Implementado |
 | Follow-ups de hardening: orçamento global de conexões com teto configurável de clients, reprovisionamento no boot em segundo plano sem bloquear a subida (antes da limpeza de refresh), política de senha com fonte única no domínio consumida pelos DTOs, `companyId` não-UUID em JWT responde 401, mensagem única para refresh inválido/revogado, E2E de senha fraca e de empresa `PENDING`/`FAILED`, helper `configureTestApp` nos E2E | ✅ Implementado |
 | Qualidade de código: `UserRole`/`USER_ROLES` no `shared`, guards nos providers, `expiresIn` tipado sem cast, mensagens e Swagger em inglês, remoção local de `.gitkeep` do auth e dos órfãos `tenant-table-not-found` | ✅ Implementado |
-| Modelos `Department`, `Employee`, `WorkSchedule`, `Shift`, `ShiftSwap` no schema do tenant | 🟡 Só modelagem (rascunho da fundação, sem API) |
+| Departamentos e funcionários: CRUD por tenant sem deleção física (`isActive`, desativar/reativar), nome de departamento único, funcionário com e-mail e CPF únicos (CPF validado por dígito verificador e guardado só com dígitos), departamento obrigatório e ativo, `terminationDate` opcional, listagens paginadas com busca; ADMIN/HR gerenciam, EMPLOYEE só vê o próprio registro em `GET /employees/me`; usuário EMPLOYEE exige vínculo com funcionário, funcionário pode existir sem login | ✅ Implementado |
+| Modelos `WorkSchedule`, `Shift`, `ShiftSwap` no schema do tenant | 🟡 Só modelagem (rascunho da fundação, sem API) |
 
 ---
 
@@ -95,10 +96,13 @@ evolução do rate limit para deploy multi-réplica: hoje o storage é em memór
 por instância, e o limite é só por IP. Quando houver mais de uma réplica,
 evoluir para storage distribuído e limite por conta.
 
-### 3.3 Departamentos e funcionários
+### 3.3 Departamentos e funcionários — implementado
 
-- CRUD de departamentos e funcionários por tenant.
-- Permissões: ADMIN e HR gerenciam; funcionário só vê o próprio registro.
+CRUD de departamentos e funcionários por tenant implementado (ver tabela
+"Implementado"): sem deleção física, desativação com `isActive`, CPF
+validado, ADMIN/HR gerenciam e funcionário só vê o próprio registro.
+Decisão registrada: funcionário é registro de RH e pode existir sem login;
+login com papel EMPLOYEE, ao contrário, exige vínculo com um funcionário.
 
 ### 3.4 Turnos e padrões de escala
 

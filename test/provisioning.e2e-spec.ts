@@ -177,10 +177,10 @@ describe('Tenant provisioning (e2e)', () => {
 
     try {
       await client.query(
-        `ALTER TABLE ${quoteIdentifier(schema)}."User" DROP COLUMN "isActive"`,
+        `ALTER TABLE ${quoteIdentifier(schema)}."Employee" DROP COLUMN "isActive", DROP COLUMN "terminationDate"`,
       );
       await client.query(
-        `DELETE FROM ${quoteIdentifier(schema)}."_tenant_migrations" WHERE "migration_name" LIKE '%_add_user_is_active'`,
+        `DELETE FROM ${quoteIdentifier(schema)}."_tenant_migrations" WHERE "migration_name" LIKE '%_add_employee_is_active'`,
       );
 
       await request(httpServer)
@@ -192,13 +192,13 @@ describe('Tenant provisioning (e2e)', () => {
         });
 
       const columns = await client.query<{ column_name: string }>(
-        `SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'User' AND column_name = 'isActive'`,
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'Employee' AND column_name = 'isActive'`,
         [schema],
       );
       expect(columns.rowCount).toBe(1);
 
       const ledger = await client.query(
-        `SELECT count(*)::int AS count FROM ${quoteIdentifier(schema)}."_tenant_migrations" WHERE "migration_name" LIKE '%_add_user_is_active'`,
+        `SELECT count(*)::int AS count FROM ${quoteIdentifier(schema)}."_tenant_migrations" WHERE "migration_name" LIKE '%_add_employee_is_active'`,
       );
       expect((ledger.rows[0] as { count: number }).count).toBe(1);
     } finally {
